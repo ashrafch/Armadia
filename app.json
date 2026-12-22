@@ -12,17 +12,53 @@
       "supportsTablet": true,
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
-        "CFBundleDevelopmentRegion": "it"
+        "CFBundleDevelopmentRegion": "it",
+        "CFBundleLocalizations": ["it"]
+      },
+      "privacyManifests": {
+        "NSPrivacyTracking": false,
+        "NSPrivacyTrackingDomains": [],
+        "NSPrivacyCollectedDataTypes": [
+          {
+            "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypePhotosorVideos",
+            "NSPrivacyCollectedDataTypeLinked": false,
+            "NSPrivacyCollectedDataTypeTracking": false,
+            "NSPrivacyCollectedDataTypePurposes": ["NSPrivacyCollectedDataTypePurposeAppFunctionality"]
+          }
+        ],
+        "NSPrivacyAccessedAPITypes": [
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryFileTimestamp",
+            "NSPrivacyAccessedAPITypeReasons": ["C617.1", "3B52.1"]
+          },
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryDiskSpace",
+            "NSPrivacyAccessedAPITypeReasons": ["E174.1", "85F4.1"]
+          },
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryUserDefaults",
+            "NSPrivacyAccessedAPITypeReasons": ["CA92.1"]
+          },
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategorySystemBootTime",
+            "NSPrivacyAccessedAPITypeReasons": ["35F9.1"]
+          }
+        ]
       }
     },
     "android": {
       "package": "com.ashrafch.armadia",
       "adaptiveIcon": {
-        "backgroundColor": "#3A1F3D",
+        "backgroundColor": "#3C1D41",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
-      "blockedPermissions": ["android.permission.RECORD_AUDIO"]
+      "allowBackup": true,
+      "predictiveBackGestureEnabled": false,
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ]
     },
     "web": {
       "output": "single",
@@ -31,15 +67,16 @@
     "plugins": [
       "expo-router",
       "expo-sqlite",
-      "expo-secure-store",
+      ["expo-secure-store", { "configureAndroidBackup": false, "faceIDPermission": false }],
       "expo-font",
-      ["expo-splash-screen", { "backgroundColor": "#3A1F3D", "image": "./assets/images/splash-icon.png", "imageWidth": 120 }],
+      ["expo-splash-screen", { "backgroundColor": "#3C1D41", "image": "./assets/images/splash-icon.png", "imageWidth": 160 }],
       ["expo-image-picker", {
-        "cameraPermission": "Armadia usa la fotocamera per fotografare i tuoi capi, il tuo modello e i tuoi armadi.",
-        "photosPermission": "Armadia legge le foto che scegli per aggiungere capi, il tuo modello e i tuoi armadi.",
+        "cameraPermission": "Armadia usa la fotocamera per fotografare i tuoi vestiti, i tuoi armadi e la tua figura intera, su cui provare gli outfit.",
+        "photosPermission": "Armadia usa le foto che scegli per aggiungere i tuoi vestiti, i tuoi armadi e la tua figura intera, su cui provare gli outfit.",
         "microphonePermission": false
       }],
-      ["expo-notifications", { "color": "#3A1F3D" }]
+      ["expo-notifications", { "icon": "./assets/images/notification-icon.png", "color": "#3C1D41" }],
+      "./modules/backup-rules/app.plugin.js"
     ],
     "experiments": {
       "typedRoutes": true,
