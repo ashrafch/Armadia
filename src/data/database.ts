@@ -102,15 +102,22 @@ export function database(): Promise<SQLiteDatabase> {
 
 let tail: Promise<unknown> = Promise.resolve();
 
-/**
- * Runs a group of writes as one transaction, after every write queued before it.
- * SQLite has a single connection here, so two overlapping transactions would fail.
- */
-export function write(task: (db: SQLiteDatabase) => Promise<unknown>): Promise<void> {
-  const run = tail.then(async () => {
-    const db = await database();
-    await db.withTransactionAsync(async () => { await task(db); });
-  });
+/** Runs a task after every task queued before it, so it never sees half of somebody else's work. */
+export function inOrder<T>(task: (db: SQLiteDatabase) => Promise<T>): Promise<T> {
+  const run = tail.then(async () => task(await database()));
   tail = run.catch(() => undefined);
   return run;
+}
+
+/**
+ * Runs a group of writes as one transaction, then `commit`, before anything queued later.
+ * SQLite has a single connection here, so two overlapping transactions would fail.
+ */
+export function write<T>(task: (db: SQLiteDatabase) => Promise<T>, commit?: (result: T) => void): Promise<T> {
+  return inOrder(async (db) => {
+    let result!: T;
+    await db.withTransactionAsync(async () => { result = await task(db); });
+    commit?.(result);
+    return result;
+  });
 }

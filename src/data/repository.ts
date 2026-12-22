@@ -95,6 +95,11 @@ export const savePlan = (db: SQLiteDatabase, p: PlanEntry) =>
 export const saveSetting = (db: SQLiteDatabase, key: string, value: unknown) =>
   upsert(db, 'settings', 'key', { key, value: JSON.stringify(value) });
 
+export async function readSetting(db: SQLiteDatabase, key: string): Promise<unknown> {
+  const row = await db.getFirstAsync<{ value: string }>('SELECT value FROM settings WHERE key = ?', key);
+  return json<unknown>(row?.value ?? null, null);
+}
+
 export async function loadAll(db: SQLiteDatabase) {
   const all = <T,>(sql: string, map: (row: Row) => T) => db.getAllAsync<Row>(sql).then((rows) => rows.map(map));
   const settings = await db.getAllAsync<{ key: string; value: string }>('SELECT key, value FROM settings');
@@ -103,10 +108,27 @@ export async function loadAll(db: SQLiteDatabase) {
     furniture: await all('SELECT * FROM furniture ORDER BY created_at', toFurniture),
     slots: await all('SELECT * FROM slots ORDER BY y, x', toSlot),
     outfits: await all('SELECT * FROM outfits ORDER BY created_at DESC', toOutfit),
-    wearLog: await all('SELECT * FROM wear_log ORDER BY date DESC', toWear),
+    wearLog: await all('SELECT * FROM wear_log ORDER BY date DESC, rowid DESC', toWear),
     plans: await all('SELECT * FROM plans ORDER BY date', (r): PlanEntry => ({
       date: r.date as string, outfitId: r.outfit_id as string,
     })),
     settings: Object.fromEntries(settings.map((row) => [row.key, json<unknown>(row.value, null)])),
   };
+}
+
+export type WardrobeData = Omit<Awaited<ReturnType<typeof loadAll>>, 'settings'>;
+
+/** Swaps the whole wardrobe. Settings that are not given stay as they are. */
+export async function replaceAll(db: SQLiteDatabase, data: WardrobeData, settings: Record<string, unknown>): Promise<void> {
+  await db.execAsync(`
+    DELETE FROM plans; DELETE FROM wear_log; DELETE FROM outfits; DELETE FROM garments; DELETE FROM slots; DELETE FROM furniture;
+  `);
+  for (const item of data.furniture) await saveFurniture(db, item);
+  for (const slot of data.slots) await saveSlot(db, slot);
+  for (const garment of data.garments) await saveGarment(db, garment);
+  for (const outfit of data.outfits) await saveOutfit(db, outfit);
+  // Oldest first: the insertion order tells apart two entries of the same day.
+  for (const entry of [...data.wearLog].reverse()) await saveWear(db, entry);
+  for (const plan of data.plans) await savePlan(db, plan);
+  for (const [key, value] of Object.entries(settings)) await saveSetting(db, key, value);
 }

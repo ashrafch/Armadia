@@ -3,4 +3,5 @@ const KEY = 'armadia.server.code';
 
 export const readAccessCode = async (): Promise<string | null> => sessionStorage.getItem(KEY);
 
-export const writeAccessCode = async (code: string): Promise<void> => sessionStorage.setItem(KEY, code);
+export const writeAccessCode = async (code: string): Promise<void> =>
+  code ? sessionStorage.setItem(KEY, code) : sessionStorage.removeItem(KEY);
