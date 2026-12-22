@@ -1,0 +1,116 @@
+name: Native
+
+on:
+  pull_request:
+    paths:
+      - modules/**
+      - assets/images/**
+      - app.json
+      - package.json
+      - package-lock.json
+      - .github/workflows/native.yml
+  workflow_dispatch:
+    inputs:
+      android:
+        description: Android build (only release runs without a dev server)
+        type: choice
+        options: [debug, release, none]
+        default: release
+      ios:
+        description: iOS simulator build (macOS minutes are expensive)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+env:
+  EXPO_NO_TELEMETRY: 1
+
+jobs:
+  android:
+    name: Android
+    if: github.event_name == 'pull_request' || inputs.android != 'none'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      VARIANT: ${{ inputs.android || 'debug' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+          # The Gradle project is generated below, so its files cannot be the cache key.
+          cache-dependency-path: |
+            package-lock.json
+            modules/*/android/build.gradle
+      - run: npm ci
+      - run: npx expo prebuild --platform android --no-install
+      # Only the architecture of current phones: the others would multiply the build time.
+      - name: Build the APK
+        working-directory: android
+        run: >-
+          ./gradlew ":app:assemble${VARIANT^}"
+          -PreactNativeArchitectures=arm64-v8a
+          -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g"
+          --no-daemon --stacktrace
+      - uses: actions/upload-artifact@v7
+        with:
+          name: armadia-android-${{ env.VARIANT }}
+          path: android/app/build/outputs/apk/**/*.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  ios:
+    name: iOS simulator
+    if: github.event_name == 'workflow_dispatch' && inputs.ios
+    # The same major Xcode version as the EAS image for SDK 58.
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/cache@v6
+        with:
+          path: ~/Library/Caches/CocoaPods
+          key: pods-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: pods-${{ runner.os }}-
+      - run: npm ci
+      - run: npx expo prebuild --platform ios --no-install
+      - name: Install pods
+        working-directory: ios
+        run: pod install
+      - name: Build the app
+        run: |
+          xcodebuild build \
+            -workspace ios/Armadia.xcworkspace \
+            -scheme Armadia \
+            -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath ios/build \
+            ARCHS=arm64 CODE_SIGNING_ALLOWED=NO
+      - name: Pack the app
+        run: ditto -c -k --keepParent ios/build/Build/Products/Debug-iphonesimulator/Armadia.app Armadia.app.zip
+      - uses: actions/upload-artifact@v7
+        with:
+          name: armadia-ios-simulator
+          path: Armadia.app.zip
+          if-no-files-found: error
+          retention-days: 7
