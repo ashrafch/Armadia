@@ -1,0 +1,6 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "armadia-web", "runtimeExecutable": "npx", "runtimeArgs": ["expo", "start", "--web", "--port", "8092"], "port": 8092 }
+  ]
+}
