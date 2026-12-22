@@ -45,70 +45,109 @@ export interface PlanInput {
   keepPlaced: boolean;
 }
 
-const HANGABLE: SlotKind[] = ['rail'];
-
-function kindScore(type: GarmentType, kind: SlotKind): number | null {
-  const index = GARMENT_INFO[type].storage.indexOf(kind);
-  return index === -1 ? null : 40 - index * 12;
+/** 1 between hip and eye level, 0 near the floor or far overhead. In a low dresser the top drawer is the handy one. */
+function reachability(slot: Slot, heightCm: number): number {
+  const center = slot.kind === 'rail' ? slot.y + slot.h * 0.3 : slot.y + slot.h / 2;
+  return Math.max(0, 1 - Math.abs((1 - center) * heightCm - 125) / 120);
 }
 
-/** 1 at eye and hand level, 0 at the very top or bottom of the furniture. */
-function reachability(slot: Slot, kind: SlotKind): number {
-  const center = kind === 'rail' ? slot.y + slot.h * 0.3 : slot.y + slot.h / 2;
-  return Math.max(0, 1 - Math.abs(center - 0.42) / 0.55);
+/** Wool, leather and tailoring grow mould or lose their shape in damp rooms. */
+const FEARS_DAMP: GarmentType[] = ['sweater', 'cardigan', 'blazer', 'coat', 'shoes', 'boots', 'bag', 'belt'];
+const isDamp = (furniture: Furniture) => /bagno|cantina|garage|lavanderia|balcone|terrazz/i.test(furniture.room);
+
+/** Whether a garment can physically live in a compartment, whatever else is in there. */
+function suits(type: GarmentType, slot: Slot, heightCm: number): boolean {
+  const { storage, hangCm } = GARMENT_INFO[type];
+  if (!storage.includes(slot.kind)) return false;
+  // A garment slightly too long brushes the bottom; one much too long ends up in a heap.
+  return slot.kind !== 'rail' || slot.h * heightCm >= hangCm * 0.65;
 }
 
-function scoreSlot(
-  garment: Garment, slot: Slot, heightCm: number, input: PlanInput, neighbours: Garment[],
-): number | null {
-  const info = GARMENT_INFO[garment.type];
-  const base = kindScore(garment.type, slot.kind);
-  if (base === null) return null;
+/** A compartment while it is being filled. */
+interface Bin {
+  slot: Slot;
+  furniture: Furniture;
+  garments: Set<Garment>;
+  types: Map<GarmentType, number>;
+  free: number;
+}
 
-  let score = base;
-  if (HANGABLE.includes(slot.kind) && slot.h * heightCm < info.hangCm * 0.8) {
-    score -= info.storage[0] === 'rail' ? 22 : 30;
+/** Bulk comes in tenths; without this the errors add up and the last pair of socks is refused. */
+const tenths = (value: number) => Math.round(value * 10) / 10;
+
+function move(garment: Garment, from: Bin | null, to: Bin): void {
+  const { type } = garment;
+  const { bulk } = GARMENT_INFO[type];
+  if (from) {
+    from.garments.delete(garment);
+    from.types.set(type, (from.types.get(type) ?? 0) - 1);
+    from.free = tenths(from.free + bulk);
   }
+  to.garments.add(garment);
+  to.types.set(type, (to.types.get(type) ?? 0) + 1);
+  to.free = tenths(to.free - bulk);
+}
+
+/** How good a compartment is for a garment on its own. */
+function placeScore(garment: Garment, { slot, furniture }: Bin, input: PlanInput): number {
+  const { heightCm } = furniture;
+  if (!suits(garment.type, slot, heightCm)) return -Infinity;
+  const info = GARMENT_INFO[garment.type];
+  let score = 40 - info.storage.indexOf(slot.kind) * 12;
+  if (slot.kind === 'rail' && slot.h * heightCm < info.hangCm * 0.85) score -= 22;
+  if (garment.type === 'boots' && slot.kind === 'shoes' && slot.h * heightCm < 25) score -= 30;
+  if (FEARS_DAMP.includes(garment.type) && isDamp(furniture)) score -= 25;
 
   const inSeason = garment.seasons.length === 0 || garment.seasons.includes(input.season);
   const demand = inSeason ? Math.min(1, 0.3 + (input.wearCounts[garment.id] ?? 0) / 8) : 0;
-  score += (demand - 0.3) * reachability(slot, slot.kind) * 26;
+  score += (demand - 0.3) * reachability(slot, heightCm) * 26;
   if (!inSeason && slot.kind === 'box') score += 36;
 
   // Heavy things belong low: safer to lift, and shelves bend less.
   if (info.bulk >= 3 && slot.kind !== 'rail') score += slot.y * 8;
-
-  if (neighbours.length > 0) {
-    const same = neighbours.filter((other) => other.type === garment.type).length;
-    score += same > 0 ? 14 : -5;
-  }
   return score;
 }
 
-/** Same type together, then light to dark. */
-function shelfOrder(a: Garment, b: Garment): number {
-  if (a.type !== b.type) {
-    const length = GARMENT_INFO[b.type].hangCm - GARMENT_INFO[a.type].hangCm;
-    return length || a.type.localeCompare(b.type);
+/** How well a type fits with what is already in a compartment, without counting one garment of type `leaving`. */
+function companyScore(type: GarmentType, { slot, types }: Bin, leaving?: GarmentType): number {
+  const { layer } = GARMENT_INFO[type];
+  let score = 0;
+  let strangers = 0;
+  for (const [other, count] of types) {
+    if (count - Number(other === leaving) <= 0) continue;
+    const otherLayer = GARMENT_INFO[other].layer;
+    // Shoes and clothes never share a compartment.
+    if ((otherLayer === 'feet') !== (layer === 'feet')) return -Infinity;
+    if (other === type) score = 14;
+    else if (otherLayer === layer) score = Math.max(score, 4);
+    else strangers += 1;
   }
-  return hexToLab(b.color).l - hexToLab(a.color).l;
+  // On a rail everything stays in sight; a drawer with five kinds of things in it is a mess.
+  return score - Math.min(3, strangers) * (slot.kind === 'rail' ? 1 : 7);
+}
+
+/** Same type together, light to dark. Rails go from long to short, everything else from heavy (goes in first) to light. */
+function fillingOrder(kind: SlotKind) {
+  const size = kind === 'rail' ? 'hangCm' : 'bulk';
+  return (a: Garment, b: Garment): number =>
+    a.type === b.type
+      ? hexToLab(b.color).l - hexToLab(a.color).l
+      : GARMENT_INFO[b.type][size] - GARMENT_INFO[a.type][size] || a.type.localeCompare(b.type);
 }
 
 /** Decides which compartment each garment should go in. */
 export function planStorage(input: PlanInput): StoragePlan {
   const furnitureById = new Map(input.furniture.map((item) => [item.id, item]));
-  const contents = new Map<string, Garment[]>(input.slots.map((slot) => [slot.id, []]));
-  const free = new Map(input.slots.map((slot) => [slot.id, slot.capacity]));
-  const unplaced: UnplacedGarment[] = [];
-
-  const put = (garment: Garment, slotId: string) => {
-    contents.get(slotId)?.push(garment);
-    free.set(slotId, (free.get(slotId) ?? 0) - GARMENT_INFO[garment.type].bulk);
-  };
+  const bins = input.slots.flatMap((slot): Bin[] => {
+    const furniture = furnitureById.get(slot.furnitureId);
+    return furniture ? [{ slot, furniture, garments: new Set(), types: new Map(), free: slot.capacity }] : [];
+  });
+  const binBySlot = new Map(bins.map((bin) => [bin.slot.id, bin]));
 
   const pending: Garment[] = [];
   for (const garment of input.garments) {
-    if (input.keepPlaced && garment.slotId && contents.has(garment.slotId)) put(garment, garment.slotId);
+    const current = input.keepPlaced && garment.slotId ? binBySlot.get(garment.slotId) : undefined;
+    if (current) move(garment, null, current);
     else pending.push(garment);
   }
 
@@ -125,29 +164,27 @@ export function planStorage(input: PlanInput): StoragePlan {
     );
   });
 
+  const places = new Map(pending.map((garment) => [garment, bins.map((bin) => placeScore(garment, bin, input))]));
+  const unplaced: UnplacedGarment[] = [];
   for (const garment of pending) {
-    let best: { slotId: string; score: number } | null = null;
-    let suitable = false;
-    for (const slot of input.slots) {
-      const furniture = furnitureById.get(slot.furnitureId);
-      if (!furniture) continue;
-      const score = scoreSlot(garment, slot, furniture.heightCm, input, contents.get(slot.id) ?? []);
-      if (score === null) continue;
-      suitable = true;
-      if ((free.get(slot.id) ?? 0) < GARMENT_INFO[garment.type].bulk) continue;
-      if (!best || score > best.score) best = { slotId: slot.id, score };
-    }
-    if (best) put(garment, best.slotId);
-    else unplaced.push({ garmentId: garment.id, reason: missingReason(garment.type, suitable) });
+    const scores = places.get(garment)!;
+    let best = -1;
+    let bestScore = -Infinity;
+    bins.forEach((bin, i) => {
+      if (bin.free < GARMENT_INFO[garment.type].bulk) return;
+      const score = scores[i] + companyScore(garment.type, bin);
+      if (score > bestScore) [best, bestScore] = [i, score];
+    });
+    if (best >= 0) move(garment, null, bins[best]);
+    else unplaced.push({ garmentId: garment.id, reason: missingReason(garment.type, scores.some(Number.isFinite), bins) });
   }
 
-  improveBySwapping(new Set(pending), input, contents, free);
+  rearrange(bins, places);
 
-  const groups = input.slots
-    .map((slot) => ({ slot, garments: contents.get(slot.id) ?? [] }))
-    .filter(({ garments }) => garments.length > 0)
+  const groups = bins
+    .filter((bin) => bin.garments.size > 0)
     .map(({ slot, garments }) => {
-      const ordered = [...garments].sort(shelfOrder);
+      const ordered = [...garments].sort(fillingOrder(slot.kind));
       return {
         slotId: slot.id,
         furnitureId: slot.furnitureId,
@@ -161,35 +198,39 @@ export function planStorage(input: PlanInput): StoragePlan {
 
 /**
  * The first pass is greedy, so an early garment can take a spot that suits a later one better.
- * Swapping pairs while the total improves fixes that without searching every arrangement.
+ * Moving garments and swapping pairs while the total improves fixes that without searching every
+ * arrangement. Garments missing from `places` stay where they are.
  */
-function improveBySwapping(
-  movable: Set<Garment>, input: PlanInput, contents: Map<string, Garment[]>, free: Map<string, number>,
-): void {
-  const furnitureById = new Map(input.furniture.map((item) => [item.id, item]));
-  const score = (garment: Garment, slot: Slot, leaving: Garment | null) => {
-    const neighbours = (contents.get(slot.id) ?? []).filter((other) => other !== garment && other !== leaving);
-    const height = furnitureById.get(slot.furnitureId)?.heightCm ?? 0;
-    return scoreSlot(garment, slot, height, input, neighbours) ?? -Infinity;
-  };
+function rearrange(bins: Bin[], places: Map<Garment, number[]>): void {
+  const movable = (bin: Bin) => [...bin.garments].filter((garment) => places.has(garment));
 
   for (let pass = 0; pass < 3; pass += 1) {
     let improved = false;
-    for (let i = 0; i < input.slots.length; i += 1) {
-      for (let j = i + 1; j < input.slots.length; j += 1) {
-        const [from, to] = [input.slots[i], input.slots[j]];
-        for (const a of [...(contents.get(from.id) ?? [])]) {
-          if (!movable.has(a)) continue;
-          for (const b of [...(contents.get(to.id) ?? [])]) {
-            if (!movable.has(b)) continue;
-            const growth = GARMENT_INFO[b.type].bulk - GARMENT_INFO[a.type].bulk;
-            if (growth > (free.get(from.id) ?? 0) || -growth > (free.get(to.id) ?? 0)) continue;
-            const gain = score(a, to, b) + score(b, from, a) - score(a, from, null) - score(b, to, null);
+    for (let i = 0; i < bins.length; i += 1) {
+      for (let j = 0; j < bins.length; j += 1) {
+        if (i === j) continue;
+        const [from, to] = [bins[i], bins[j]];
+        for (const a of movable(from)) {
+          const placesA = places.get(a)!;
+          if (placesA[j] === -Infinity) continue;
+          const bulkA = GARMENT_INFO[a.type].bulk;
+          const stay = placesA[i] + companyScore(a.type, from, a.type);
+          if (to.free >= bulkA && placesA[j] + companyScore(a.type, to) - stay > 0.01) {
+            move(a, from, to);
+            improved = true;
+            continue;
+          }
+          if (j < i) continue;
+          for (const b of movable(to)) {
+            const placesB = places.get(b)!;
+            const growth = GARMENT_INFO[b.type].bulk - bulkA;
+            if (placesB[i] === -Infinity || growth > from.free || -growth > to.free) continue;
+            const gain =
+              placesA[j] + companyScore(a.type, to, b.type) + placesB[i] + companyScore(b.type, from, a.type) -
+              stay - placesB[j] - companyScore(b.type, to, b.type);
             if (gain <= 0.01) continue;
-            contents.set(from.id, [...(contents.get(from.id) ?? []).filter((item) => item !== a), b]);
-            contents.set(to.id, [...(contents.get(to.id) ?? []).filter((item) => item !== b), a]);
-            free.set(from.id, (free.get(from.id) ?? 0) - growth);
-            free.set(to.id, (free.get(to.id) ?? 0) + growth);
+            move(a, from, to);
+            move(b, to, from);
             improved = true;
             break;
           }
@@ -200,10 +241,13 @@ function improveBySwapping(
   }
 }
 
-function missingReason(type: GarmentType, suitable: boolean): string {
+function missingReason(type: GarmentType, suitable: boolean, bins: Bin[]): string {
+  const { layer, storage } = GARMENT_INFO[type];
+  if (layer === 'feet' && !bins.some(({ slot }) => slot.kind === 'shoes')) return 'Serve una scarpiera, o una scatola solo per le scarpe';
   if (suitable) return 'Gli spazi adatti sono pieni';
-  const wanted = GARMENT_INFO[type].storage.slice(0, 2).map((kind) => SLOT_LABELS[kind].toLowerCase());
-  return `Serve ${wanted.join(' o ')}`;
+  // The rail exists, it is just too low for this garment.
+  if (storage[0] === 'rail' && bins.some(({ slot }) => slot.kind === 'rail')) return 'Serve un’asta più alta';
+  return `Serve ${storage.slice(0, 2).map((kind) => SLOT_LABELS[kind].toLowerCase()).join(' o ')}`;
 }
 
 export function instructionsFor(kind: SlotKind, garments: Garment[]): string[] {
@@ -230,6 +274,7 @@ export function instructionsFor(kind: SlotKind, garments: Garment[]): string[] {
       break;
     case 'box':
       tips.push('Metti via solo capi puliti e asciutti, con i più pesanti in basso.');
+      if (has('sweater', 'cardigan', 'coat', 'scarf')) tips.push('Aggiungi del cedro o della lavanda: tiene lontane le tarme dalla lana.');
       tips.push('Scrivi il contenuto sull’etichetta della scatola.');
       break;
     case 'shoes':
@@ -244,7 +289,7 @@ export function instructionsFor(kind: SlotKind, garments: Garment[]): string[] {
 }
 
 export function usedCapacity(garments: Garment[]): number {
-  return garments.reduce((sum, garment) => sum + GARMENT_INFO[garment.type].bulk, 0);
+  return tenths(garments.reduce((sum, garment) => sum + GARMENT_INFO[garment.type].bulk, 0));
 }
 
 /** Starting layouts for users who mark compartments by hand. */

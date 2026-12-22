@@ -43,39 +43,46 @@ export function chroma(lab: Lab): number {
   return Math.hypot(lab.a, lab.b);
 }
 
-export function hue(lab: Lab): number {
-  return ((Math.atan2(lab.b, lab.a) * 180) / Math.PI + 360) % 360;
-}
-
 export function hueDistance(a: number, b: number): number {
   const diff = Math.abs(a - b) % 360;
   return diff > 180 ? 360 - diff : diff;
 }
 
-/** Blacks, whites, greys, beiges and navy behave as neutrals in an outfit. */
-export function isNeutral(hex: string): boolean {
-  const lab = hexToLab(hex);
-  const c = chroma(lab);
-  const h = hue(lab);
-  if (c < 12 || lab.l < 12) return true;
-  if (h > 55 && h < 100 && c < 26) return true;
-  return h > 240 && h < 310 && lab.l < 32 && c < 34;
+/** A garment colour in OKLCH, where equal steps look equal and blues do not drift to violet. */
+export interface Tone {
+  /** Lightness, 0 to 1. */
+  l: number;
+  /** Chroma, 0 to about 0.32 for the most vivid screen colours. */
+  c: number;
+  /** Hue in degrees. */
+  h: number;
+  neutral: boolean;
 }
 
-/** How well two garment colours sit together, from 0 to 1. */
-export function colorHarmony(first: string, second: string): number {
-  const a = hexToLab(first);
-  const b = hexToLab(second);
-  const contrast = Math.min(1, Math.abs(a.l - b.l) / 45);
-  const neutrals = Number(isNeutral(first)) + Number(isNeutral(second));
-  if (neutrals === 2) return 0.72 + 0.2 * contrast;
-  if (neutrals === 1) return 0.8 + 0.12 * contrast;
+export function toneOf(hex: string): Tone {
+  const [r, g, b] = hexToRgb(hex).map((value) => LINEAR[value]);
+  const long = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const medium = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const short = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  const l = 0.2104542553 * long + 0.793617785 * medium - 0.0040720468 * short;
+  const x = 1.9779984951 * long - 2.428592205 * medium + 0.4505937099 * short;
+  const y = 0.0259040371 * long + 0.7827717662 * medium - 0.808675766 * short;
+  const c = Math.hypot(x, y);
+  const h = ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+  return { l, c, h, neutral: behavesAsNeutral(l, c, h) };
+}
 
-  const distance = hueDistance(hue(a), hue(b));
-  if (distance < 28) return 0.6 + 0.25 * contrast;
-  if (distance > 145) return 0.68;
-  if (distance < 60) return 0.55;
-  return 0.35;
+/** Greys, but also the colours a stylist pairs with anything: beige to brown, navy and denim. */
+function behavesAsNeutral(l: number, c: number, h: number): boolean {
+  if (c < 0.035 || (l < 0.24 && c < 0.06)) return true;
+  // Light warm tones turn into peach and butter sooner than camel and leather do.
+  if (h > 45 && h < 98) return c < (l > 0.8 ? 0.055 : 0.105);
+  if (h > 235 && h < 282) return c < (l < 0.62 ? 0.095 : 0.055);
+  return false;
+}
+
+export function isNeutral(hex: string): boolean {
+  return toneOf(hex).neutral;
 }
 
 const NAMED: [string, string][] = [

@@ -1,5 +1,5 @@
 import { GARMENT_INFO } from './catalog';
-import { daysBetween } from './dates';
+import { addDays, daysBetween, seasonOf } from './dates';
 import type { Garment, GarmentType, WearEntry } from './types';
 
 export function wearCounts(log: WearEntry[], since?: string): Record<string, number> {
@@ -17,7 +17,7 @@ export interface WardrobeInsights {
   /** Share of garments worn in the last 90 days, 0 to 1. */
   activeShare: number;
   mostWorn: { garment: Garment; count: number }[];
-  /** Owned for 90 days or more and not worn since. */
+  /** Owned for 90 days or more, not worn since, and in season for the last month: a coat is not forgotten in July. */
   forgotten: Garment[];
   bestValue: { garment: Garment; costPerWear: number }[];
   byType: { type: GarmentType; count: number }[];
@@ -29,6 +29,7 @@ export function wardrobeInsights(garments: Garment[], log: WearEntry[], today: s
     log.filter((entry) => daysBetween(entry.date, today) <= 90).flatMap((entry) => entry.garmentIds),
   );
   const tracked = garments.filter((garment) => GARMENT_INFO[garment.type].layer !== 'private');
+  const lately = [seasonOf(today), seasonOf(addDays(today, -30))];
   const types = new Map<GarmentType, number>();
   for (const garment of garments) types.set(garment.type, (types.get(garment.type) ?? 0) + 1);
 
@@ -42,7 +43,9 @@ export function wardrobeInsights(garments: Garment[], log: WearEntry[], today: s
       .sort((a, b) => b.count - a.count)
       .slice(0, 5),
     forgotten: tracked.filter(
-      (garment) => !recent.has(garment.id) && daysBetween(garment.createdAt.slice(0, 10), today) >= 90,
+      (garment) =>
+        !recent.has(garment.id) && daysBetween(garment.createdAt.slice(0, 10), today) >= 90 &&
+        (garment.seasons.length === 0 || lately.every((season) => garment.seasons.includes(season))),
     ),
     bestValue: tracked
       .filter((garment) => garment.price && all[garment.id])

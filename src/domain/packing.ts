@@ -1,5 +1,6 @@
 import { GARMENT_INFO } from './catalog';
-import { OCCASIONS, suggestOutfits, type Occasion } from './outfits';
+import { addDays } from './dates';
+import { suggestOutfits, type Occasion } from './outfits';
 import type { Garment, Season, WearEntry } from './types';
 
 export interface TripRequest {
@@ -30,9 +31,7 @@ export function planTrip(request: TripRequest): PackingList {
   };
   const used: Record<string, number> = {};
 
-  const ideas = suggestOutfits({
-    ...request, today: request.startDay, limit: 30, occasion: request.occasion ?? OCCASIONS[0],
-  });
+  const ideas = suggestOutfits({ ...request, today: request.startDay, limit: 30 });
   const add = (id: string) => {
     const garment = request.garments.find((item) => item.id === id);
     if (!garment || capsule.has(id)) return;
@@ -46,24 +45,34 @@ export function planTrip(request: TripRequest): PackingList {
   // Dress each day from the capsule, telling the engine what was already worn on the trip.
   const log: WearEntry[] = [];
   const outfits: string[][] = [];
+  const wornOnSkin = new Set<string>();
   for (let day = 0; day < request.days; day += 1) {
-    const [best] = suggestOutfits({
-      ...request, garments: [...capsule.values()], wearLog: log, today: request.startDay, limit: 1,
-    });
+    const date = addDays(request.startDay, day);
+    const dress = (garments: Garment[]) => suggestOutfits({ ...request, garments, wearLog: log, today: date, limit: 1 })[0];
+    const packed = [...capsule.values()];
+    // Trousers last a few days, a top does not: a clean one first, a second round only when they run out.
+    const best = dress(packed.filter((garment) => !wornOnSkin.has(garment.id))) ?? dress(packed);
     if (!best) break;
     outfits.push(best.garmentIds);
-    log.push({ id: String(day), date: request.startDay, garmentIds: best.garmentIds, outfitId: null });
+    log.push({ id: date, date, garmentIds: best.garmentIds, outfitId: null });
+    for (const id of best.garmentIds) {
+      const garment = capsule.get(id);
+      if (garment && ['base', 'full'].includes(GARMENT_INFO[garment.type].layer)) wornOnSkin.add(id);
+    }
   }
 
   const garmentIds = [...new Set(outfits.flat())];
-  const nights = Math.max(1, request.days);
+  const { days } = request;
+  const swim = (request.temperature ?? 0) >= 26 && request.garments.some((garment) => garment.type === 'swimwear');
   return {
     outfits,
     garmentIds,
     essentials: [
-      `Intimo per ${nights} ${nights === 1 ? 'giorno' : 'giorni'}`,
-      `${nights} ${nights === 1 ? 'paio' : 'paia'} di calze`,
-      'Pigiama', 'Beauty case', 'Caricatore',
+      `Intimo per ${days} ${days === 1 ? 'giorno' : 'giorni'}`,
+      `${days} ${days === 1 ? 'paio' : 'paia'} di calze`,
+      ...(days > 1 ? ['Pigiama'] : []),
+      'Beauty case', 'Caricatore',
+      ...(swim ? ['Costume'] : []),
       ...(request.rain ? ['Ombrello'] : []),
     ],
   };
