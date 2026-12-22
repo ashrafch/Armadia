@@ -1,35 +1,43 @@
-This is an Expo/React Native mobile application. Prioritize mobile-first patterns, performance, and cross-platform compatibility.
+# Armadia: regole per chi scrive codice
 
-## Expo has changed — do not trust your training data
+App Expo (SDK 58) per organizzare l'armadio, più un server AI facoltativo in `server/`. Leggi [docs/architettura.md](docs/architettura.md) prima di aggiungere file e [docs/design-system.md](docs/design-system.md) prima di toccare una schermata.
 
-Expo ships breaking changes every SDK release. APIs you remember are likely renamed, moved, or removed. Before writing any code that touches an Expo SDK, Expo Services, or React Native API:
+## Comandi
 
-1. Run `npx @expo/agent-cli docs:search <query>`.
-2. If the CLI can't find docs for this SDK, use the major version of `expo` in `package.json` to fetch `https://docs.expo.dev/versions/v<major>.0.0/`.
-3. For anything else, fetch https://docs.expo.dev/llms.txt — an index of all Expo docs with corrections to common LLM misconceptions. Follow its links to the specific page you need; never answer from memory.
+```sh
+npm run check                      # tipi, lint, test: deve passare prima di ogni commit
+npx vitest run src/domain          # solo una cartella
+npm test --prefix server           # server; anche: npm run typecheck --prefix server
+npm run web                        # anteprima nel browser
+npm run android | npm run ios      # app vera: contiene codice nativo, Expo Go non basta
+node scripts/icons.mjs             # ridisegna tutte le icone
+```
 
-## Navigation & Routing
+## Regole
 
-- Use **Expo Router** for all navigation. Routes live in `src/app/` — every file there is a screen, `_layout.tsx` files define navigators. Keep non-route code (components, hooks, utils) outside `src/app/`.
-- Import `Link`, `router`, and `useLocalSearchParams` from `expo-router`.
-- Docs: https://docs.expo.dev/router/introduction.md
+- **Logica in `src/domain`**, pura e con test. Le schermate leggono, compongono e chiamano lo store.
+- **Dipendenze in una sola direzione:** `domain` ← `imaging` ← `data` ← `ai` / `ui` ← `features` ← `app`.
+- **Scritture solo dallo store**, che le mette in coda. Mai aprire transazioni altrove.
+- **Migrazioni:** aggiungi in fondo alla lista di `src/data/database.ts`, non modificare quelle esistenti.
+- **Immagini per nome** con `storeUri` / `imageUri`, mai percorsi assoluti nel database.
+- **Pulsanti:** passa la promise a `onPress`, così il doppio tocco è bloccato e l'errore si vede. Fuori dai pulsanti usa `attempt()`.
+- **«Oggi»:** nelle schermate `useToday()`, che cambia a mezzanotte; `today()` solo dentro le azioni.
+- **Stile:** colori, spazi e raggi da `src/ui/theme.ts`; componenti da `src/ui`.
+- **Testi** in italiano, dando del tu; codice, commenti e commit in inglese. I commenti spiegano il perché.
+- **React Compiler è attivo:** niente `useMemo` per abitudine, niente mutazioni durante il render. I valori animati si leggono e scrivono con `.get()` e `.set()`.
+- **Nativo:** `ios/` e `android/` sono generate. Si configura da `app.json` e dai config plugin.
 
-## Expo Services
+## Limiti da non superare
 
-- Use Expo Build (`eas build`, formerly EAS Build) to build and sign the app in the cloud without local Xcode or Android Studio.
-- Use Expo Submit (`eas submit`, formerly EAS Submit) to submit builds to the app stores.
-- Use Expo Update (`eas update`, formerly EAS Update) to ship over-the-air updates.
+- Nessuna foto lascia il telefono senza il consenso AI.
+- I capi privati (`layer: 'private'` nel catalogo) non vanno mai alla prova realistica.
+- L'AI non modifica corpo o lineamenti delle persone.
+- Chiavi dei fornitori solo sul server; codice di accesso solo in SecureStore.
+- Le coordinate per il meteo restano arrotondate.
 
-Run EAS CLI as `bunx eas-cli <command>` in Bun projects or `npx eas-cli@latest <command>` otherwise. Use that form wherever the docs show `eas <command>`.
-Docs: https://docs.expo.dev/eas/index.md
+## Expo cambia a ogni versione
 
-## Rules
-
-- If `ios/` and `android/` directories do not exist, they are generated (Continuous Native Generation). Never create or edit them by hand — configure native behavior in `app.json` and config plugins.
-- Expo Go only includes its bundled native modules. After adding a library, run `npx @expo/agent-cli status` to learn whether the app is compatible with Expo Go or needs a development build.
-- Install packages with `npx @expo/agent-cli install <package>`, never with npm, yarn, pnpm, or bun add. It resolves SDK-compatible versions.
-- Before you declare a task done, run `npx @expo/agent-cli typecheck` and `npx @expo/agent-cli lint`.
-- Prefer recommended Expo modules over third-party libraries, and check your available skills before adding dependencies.
+Non fidarti della memoria: prima di usare un'API di Expo cerca con `npx @expo/agent-cli docs:search <query>` o in `https://docs.expo.dev/versions/v58.0.0/`. Installa i pacchetti con `npx @expo/agent-cli install <pacchetto>`; se fallisce, prendi la versione da `node_modules/expo/bundledNativeModules.json` e usa `npm install`.
 
 <!-- BEGIN EXPO AGENT CLI MANAGED BLOCK -->
 <!-- Generated by `npx @expo/agent-cli agents:setup`. Everything inside the markers is overwritten on the next run. -->

@@ -1,56 +1,57 @@
-# Welcome to your Expo app 👋
+<p align="center"><img src="assets/images/icon.png" width="112" alt=""></p>
+<h1 align="center">Armadia</h1>
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+App per Android e iPhone che mette ordine nell'armadio: fotografi i vestiti, li ritaglia, dice dove riporli, propone cosa mettere e ricorda dove trovarlo.
 
-## Get started
+Tutto resta sul telefono. Le funzioni AI sono facoltative e passano da un server che gestisci tu.
 
-1. Install dependencies
+## Cosa fa
 
-   ```bash
-   npm install
-   ```
+| | Sul telefono | Con il server AI |
+| --- | --- | --- |
+| **Capi** | Toglie lo sfondo, raddrizza, uniforma la luce, trova i colori, spiega come rifare una foto venuta male | Riconosce tipo, tessuto e stagione; separa tanti capi in una foto sola; crea la foto da studio |
+| **Il tuo modello** | Ritaglia la tua foto e trova spalle, vita e fianchi | Sistema posa e luce, senza cambiare il corpo |
+| **Outfit** | Propone abbinamenti per meteo, occasione, colori e capi messi da poco; li compone sul modello | Prova realistica; stylist a cui fare domande |
+| **Spazi** | Divide mobili in aste, ripiani e cassetti; assegna a ogni capo il posto adatto e ti guida mentre sistemi | Trova gli scomparti dalla foto |
+| **Ogni giorno** | Dove trovare ogni capo, calendario, promemoria, valigia, statistiche, cosa manca, copia di sicurezza | |
 
-2. Start the app
+## Avvio
 
-   ```bash
-   npx expo start
-   ```
+Serve Node 24. Per Android anche JDK 17 e Android Studio; per iPhone un Mac con Xcode.
 
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
-
-```bash
-npm run reset-project
+```sh
+npm ci
+npm run android     # oppure: npm run ios
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+L'app contiene codice nativo suo, quindi **non gira in Expo Go**. `npm run web` apre un'anteprima nel browser, utile per l'interfaccia: usa il ritaglio di riserva, più semplice di quello nativo.
 
-### Other setup steps
+Il server è in [`server/`](server/README.md) e si installa a parte.
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+## Controlli
 
-## Learn more
+```sh
+npm ci --prefix server      # una volta: il lint controlla anche il server
+npm run check               # tipi, lint e test dell'app
+npm test --prefix server
+```
 
-To learn more about developing your project with Expo, look at the following resources:
+## Stato
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+Prima versione. Logica, dati, immagini e server hanno test automatici e l'interfaccia è stata provata nel browser. **Da verificare prima di pubblicare:** app su telefoni veri, ritaglio nativo, notifiche, risposte reali di Claude e Gemini. L'elenco completo è in [docs/rilascio.md](docs/rilascio.md).
 
-## Join the community
+## Documentazione
 
-Join our community of developers creating universal apps.
+| | |
+| --- | --- |
+| [AGENTS.md](AGENTS.md) | Regole per chi scrive codice, persone e agenti |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Branch, commit e pull request |
+| [docs/architettura.md](docs/architettura.md) | Cartelle, dipendenze, dati |
+| [docs/design-system.md](docs/design-system.md) | Colori, geometria, componenti |
+| [docs/immagini.md](docs/immagini.md) | Dalla foto al capo ritagliato |
+| [docs/privacy.md](docs/privacy.md) | Quali dati escono dal telefono |
+| [docs/rilascio.md](docs/rilascio.md) | Dalla build agli store |
+| [docs/roadmap.md](docs/roadmap.md) | Limiti noti e prossimi passi |
+| [CHANGELOG.md](CHANGELOG.md) | Cosa è cambiato |
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+Il codice non ha una licenza aperta: tutti i diritti sono riservati.
