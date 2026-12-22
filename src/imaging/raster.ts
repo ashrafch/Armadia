@@ -15,6 +15,8 @@ export interface Bounds {
 }
 
 const SOLID = 128;
+/** Width in pixels of the soft outline around solid pixels. */
+const SOFT = 3;
 
 /** True when the photo already carries a cutout. */
 export function hasTransparency(image: Raster): boolean {
@@ -23,152 +25,124 @@ export function hasTransparency(image: Raster): boolean {
   return clear > image.width * image.height * 0.02;
 }
 
-function median(values: number[]): number {
-  const sorted = [...values].sort((a, b) => a - b);
-  return sorted[Math.floor(sorted.length / 2)] ?? 0;
-}
-
-function borderSamples(image: Raster): Lab[] {
+/**
+ * Keeps the garment and parts of comparable size, such as the other shoe. Works in place.
+ * Pixels are grouped by horizontal runs, far fewer than the pixels themselves.
+ */
+export function keepMainSubjects(image: Raster, minShare = 0.12): Raster {
   const { width, height, data } = image;
-  const step = Math.max(1, Math.floor((width + height) / 400));
-  const samples: Lab[] = [];
-  const push = (x: number, y: number) => {
-    const i = (y * width + x) * 4;
-    samples.push(rgbToLab(data[i], data[i + 1], data[i + 2]));
+  const starts: number[] = [];
+  const ends: number[] = [];
+  const parent: number[] = [];
+  const root = (run: number) => {
+    let r = run;
+    while (parent[r] !== r) {
+      parent[r] = parent[parent[r]];
+      r = parent[r];
+    }
+    return r;
   };
-  for (let x = 0; x < width; x += step) {
-    push(x, 1);
-    push(x, height - 2);
+  let above = 0;
+  for (let y = 0; y < height; y += 1) {
+    const rowStart = starts.length;
+    for (let p = y * width, end = p + width; p < end; p += 1) {
+      if (data[p * 4 + 3] < SOLID) continue;
+      const start = p;
+      while (p < end && data[p * 4 + 3] >= SOLID) p += 1;
+      const run = starts.length;
+      starts.push(start);
+      ends.push(p);
+      parent.push(run);
+      while (above < rowStart && ends[above] <= start - width) above += 1;
+      for (let k = above; k < rowStart && starts[k] < p - width; k += 1) parent[root(k)] = root(run);
+    }
+    above = rowStart;
   }
-  for (let y = 0; y < height; y += step) {
-    push(1, y);
-    push(width - 2, y);
-  }
-  return samples;
-}
 
-export interface FloodResult {
-  image: Raster;
-  /** False when the background is too busy to be trusted. */
-  reliable: boolean;
+  const sizes = new Float64Array(starts.length);
+  const weights = new Float64Array(starts.length);
+  const cut = new Uint8Array(starts.length);
+  for (let run = 0; run < starts.length; run += 1) {
+    const r = root(run);
+    const x = starts[run] % width;
+    const y = (starts[run] - x) / width;
+    const length = ends[run] - starts[run];
+    sizes[r] += length;
+    // People centre what they photograph; furniture and feet come in from the sides.
+    const away = Math.hypot((x + length / 2) / width - 0.5, y / height - 0.5);
+    weights[r] += length * (1 - away);
+    if (x === 0 || x + length === width || y === 0 || y === height - 1) cut[r] = 1;
+  }
+  const main = weights.reduce((best, weight, run) => (weight > weights[best] ? run : best), 0);
+  const keep = (r: number) => r === main || sizes[r] >= sizes[main] * (cut[r] && !cut[main] ? 0.5 : minShare);
+  let next = 0;
+  for (let run = 0; run <= starts.length; run += 1) {
+    if (run < starts.length && !keep(root(run))) continue;
+    // The soft outline next to a kept run stays with it.
+    const from = run < starts.length ? starts[run] - SOFT : width * height;
+    for (let p = next; p < from; p += 1) data[p * 4 + 3] = 0;
+    next = run < starts.length ? ends[run] + SOFT : next;
+  }
+  return image;
 }
 
 /**
- * Removes a plain background by growing a region from the edges of the photo.
- * It is the fallback for devices without a native segmentation model.
+ * Evens out a jagged outline and gives it the colour of the fabric just inside, which
+ * removes the tint of the old background. Works in place.
  */
-export function removePlainBackground(image: Raster, tolerance = 17): FloodResult {
-  const { width, height } = image;
-  const data = new Uint8ClampedArray(image.data);
-  const samples = borderSamples(image);
-  const background: Lab = {
-    l: median(samples.map((s) => s.l)), a: median(samples.map((s) => s.a)), b: median(samples.map((s) => s.b)),
-  };
-  // Shadows change lightness far more than hue, so lightness weighs less.
-  const distance = (p: Lab, q: Lab) => Math.hypot((p.l - q.l) * 0.6, p.a - q.a, p.b - q.b);
-  const spread = median(samples.map((sample) => distance(sample, background)));
-  const limit = tolerance + Math.min(10, spread * 1.5);
-
-  const total = width * height;
-  const visited = new Uint8Array(total);
-  const queue = new Int32Array(total);
-  let head = 0;
-  let tail = 0;
-  const lab = (p: number) => rgbToLab(data[p * 4], data[p * 4 + 1], data[p * 4 + 2]);
-  const visit = (p: number, from: Lab | null) => {
-    if (visited[p]) return;
-    const color = lab(p);
-    if (distance(color, background) > limit) return;
-    if (from && distance(color, from) > 7) return;
-    visited[p] = 1;
-    queue[tail] = p;
-    tail += 1;
-  };
-
-  for (let x = 0; x < width; x += 1) {
-    visit(x, null);
-    visit((height - 1) * width + x, null);
-  }
-  for (let y = 0; y < height; y += 1) {
-    visit(y * width, null);
-    visit(y * width + width - 1, null);
-  }
-  while (head < tail) {
-    const p = queue[head];
-    head += 1;
-    const color = lab(p);
-    const x = p % width;
-    if (x > 0) visit(p - 1, color);
-    if (x < width - 1) visit(p + 1, color);
-    if (p >= width) visit(p - width, color);
-    if (p < total - width) visit(p + width, color);
-  }
-  for (let p = 0; p < total; p += 1) if (visited[p]) data[p * 4 + 3] = 0;
-
-  const remaining = 1 - tail / total;
-  return { image: { width, height, data }, reliable: spread < 9 && remaining > 0.03 && remaining < 0.92 };
-}
-
-/** Drops stray specks while keeping separate parts of comparable size, such as a pair of shoes. */
-export function keepMainSubjects(image: Raster, minShare = 0.12): Raster {
-  const { width, height } = image;
-  const total = width * height;
-  const data = new Uint8ClampedArray(image.data);
-  const labels = new Int32Array(total);
-  const sizes = [0];
-  const queue = new Int32Array(total);
-
-  for (let start = 0; start < total; start += 1) {
-    if (labels[start] || data[start * 4 + 3] < SOLID) continue;
-    const label = sizes.length;
-    let head = 0;
-    let tail = 1;
-    queue[0] = start;
-    labels[start] = label;
-    while (head < tail) {
-      const p = queue[head];
-      head += 1;
-      const x = p % width;
-      const near = [x > 0 ? p - 1 : -1, x < width - 1 ? p + 1 : -1, p - width, p + width];
-      for (const n of near) {
-        if (n < 0 || n >= total || labels[n] || data[n * 4 + 3] < SOLID) continue;
-        labels[n] = label;
-        queue[tail] = n;
-        tail += 1;
-      }
-    }
-    sizes.push(tail);
-  }
-
-  const largest = sizes.reduce((max, size) => Math.max(max, size), 0);
-  for (let p = 0; p < total; p += 1) {
-    if (sizes[labels[p]] < largest * minShare || labels[p] === 0) data[p * 4 + 3] = 0;
-  }
-  return { width, height, data };
-}
-
-/** Trims the one-pixel halo left by the old background and softens the edge. */
 export function refineEdges(image: Raster): Raster {
-  const { width, height } = image;
-  const source = image.data;
-  const data = new Uint8ClampedArray(source);
-  for (let y = 0; y < height; y += 1) {
-    for (let x = 0; x < width; x += 1) {
-      const i = (y * width + x) * 4 + 3;
-      if (source[i] === 0) continue;
+  const { width, height, data } = image;
+  const alpha = new Uint8Array(width * height);
+  for (let p = 0; p < alpha.length; p += 1) alpha[p] = data[p * 4 + 3];
+  const R = 2;
+  const bounds = subjectBounds(image);
+  if (!bounds) return image;
+  // The frame border is where the photo ends, not an outline: it is left as it is.
+  const right = Math.min(width - 1 - R, bounds.x + bounds.width + R);
+  const bottom = Math.min(height - 1 - R, bounds.y + bounds.height + R);
+  const down = width * R;
+  const inner = (p: number) =>
+    alpha[p] === 255 && alpha[p - R] === 255 && alpha[p + R] === 255 && alpha[p - down] === 255 && alpha[p + down] === 255;
+
+  for (let y = Math.max(R, bounds.y - R); y <= bottom; y += 1) {
+    for (let x = Math.max(R, bounds.x - R); x <= right; x += 1) {
+      const p = y * width + x;
+      const a = alpha[p];
+      if (alpha[p - R] === a && alpha[p + R] === a && alpha[p - down] === a && alpha[p + down] === a &&
+        alpha[p - down - R] === a && alpha[p - down + R] === a && alpha[p + down - R] === a && alpha[p + down + R] === a) continue;
       let sum = 0;
-      for (let dy = -1; dy <= 1; dy += 1) {
-        for (let dx = -1; dx <= 1; dx += 1) {
+      for (let q = p - down; q <= p + down; q += width) {
+        for (let d = -R; d <= R; d += 1) sum += alpha[q + d];
+      }
+      const soft = Math.max(0, Math.min(255, (sum / 25 - 128) * 2 + 116));
+      data[p * 4 + 3] = soft;
+      if (soft === 0 || inner(p)) continue;
+
+      let r = 0;
+      let g = 0;
+      let b = 0;
+      let total = 0;
+      for (let dy = -4; dy <= 4; dy += 1) {
+        for (let dx = -4; dx <= 4; dx += 1) {
           const nx = x + dx;
           const ny = y + dy;
-          if (nx >= 0 && ny >= 0 && nx < width && ny < height) sum += source[(ny * width + nx) * 4 + 3];
+          if (nx < R || ny < R || nx >= width - R || ny >= height - R) continue;
+          const q = ny * width + nx;
+          if (!inner(q)) continue;
+          const weight = 1 / (dx * dx + dy * dy) ** 2;
+          r += data[q * 4] * weight;
+          g += data[q * 4 + 1] * weight;
+          b += data[q * 4 + 2] * weight;
+          total += weight;
         }
       }
-      // Fully surrounded pixels stay opaque; the outline fades to zero.
-      data[i] = Math.max(0, Math.min(source[i], (sum / 9 - 110) * 1.76));
+      if (total === 0) continue;
+      data[p * 4] = r / total;
+      data[p * 4 + 1] = g / total;
+      data[p * 4 + 2] = b / total;
     }
   }
-  return { width, height, data };
+  return image;
 }
 
 export function subjectBounds(image: Raster): Bounds | null {
@@ -260,6 +234,20 @@ export function uprightAngle(image: Raster): number {
   return Math.abs(tilt) > radians(MAX_TILT) || Math.abs(tilt) < 0.01 ? 0 : -tilt;
 }
 
+/** Central part of an image, `share` of each side long. */
+export function cropMiddle({ width, height, data }: Raster, share: number): Raster {
+  const w = Math.round(width * share);
+  const h = Math.round(height * share);
+  const left = (width - w) >> 1;
+  const top = (height - h) >> 1;
+  const middle = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y += 1) {
+    const from = ((top + y) * width + left) * 4;
+    middle.set(data.subarray(from, from + w * 4), y * w * 4);
+  }
+  return { width: w, height: h, data: middle };
+}
+
 export interface FrameOptions {
   /** Length in pixels of the longest side of the result. */
   longSide: number;
@@ -269,15 +257,41 @@ export interface FrameOptions {
   aspect?: number;
 }
 
-/** Straightens, crops, centres and resamples the subject. */
+/** Straightens, crops, centres and resamples the subject, all in one pass so it stays sharp. */
 export function frameSubject(image: Raster, angle: number, options: FrameOptions): Raster | null {
-  const upright = angle === 0 ? image : rotate(image, angle);
-  const bounds = subjectBounds(upright);
-  if (!bounds) return null;
+  const { width: fullWidth, height: fullHeight, data: source } = image;
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  let left = Infinity;
+  let right = -Infinity;
+  let top = Infinity;
+  let bottom = -Infinity;
+  const include = (x: number, y: number) => {
+    const u = x * cos - y * sin;
+    const v = x * sin + y * cos;
+    left = Math.min(left, u);
+    right = Math.max(right, u);
+    top = Math.min(top, v);
+    bottom = Math.max(bottom, v);
+  };
+  // The ends of every row are enough to know the extent at any angle.
+  for (let y = 0; y < fullHeight; y += 1) {
+    const row = y * fullWidth;
+    let start = 0;
+    while (start < fullWidth && source[(row + start) * 4 + 3] < SOLID) start += 1;
+    if (start === fullWidth) continue;
+    let end = fullWidth - 1;
+    while (source[(row + end) * 4 + 3] < SOLID) end -= 1;
+    include(start, y);
+    include(end, y);
+  }
+  if (right < left) return null;
 
-  const pad = Math.max(bounds.width, bounds.height) * options.margin;
-  let frameWidth = bounds.width + pad * 2;
-  let frameHeight = bounds.height + pad * 2;
+  const subjectWidth = right - left + 1;
+  const subjectHeight = bottom - top + 1;
+  const pad = Math.max(subjectWidth, subjectHeight) * options.margin;
+  let frameWidth = subjectWidth + pad * 2;
+  let frameHeight = subjectHeight + pad * 2;
   if (options.aspect) {
     if (frameWidth / frameHeight > options.aspect) frameHeight = frameWidth / options.aspect;
     else frameWidth = frameHeight * options.aspect;
@@ -285,43 +299,33 @@ export function frameSubject(image: Raster, angle: number, options: FrameOptions
   const scale = options.longSide / Math.max(frameWidth, frameHeight);
   const width = Math.round(frameWidth * scale);
   const height = Math.round(frameHeight * scale);
-  const originX = bounds.x + bounds.width / 2 - frameWidth / 2;
-  const originY = bounds.y + bounds.height / 2 - frameHeight / 2;
-  return resample(upright, width, height, (x, y) => [originX + (x + 0.5) / scale - 0.5, originY + (y + 0.5) / scale - 0.5]);
-}
+  const originX = (left + right + 1 - frameWidth) / 2 - 0.5;
+  const originY = (top + bottom + 1 - frameHeight) / 2 - 0.5;
 
-function rotate(image: Raster, angle: number): Raster {
-  const cos = Math.cos(angle);
-  const sin = Math.sin(angle);
-  const width = Math.ceil(Math.abs(image.width * cos) + Math.abs(image.height * sin));
-  const height = Math.ceil(Math.abs(image.width * sin) + Math.abs(image.height * cos));
-  return resample(image, width, height, (x, y) => {
-    const dx = x - width / 2;
-    const dy = y - height / 2;
-    return [dx * cos + dy * sin + image.width / 2, -dx * sin + dy * cos + image.height / 2];
-  });
-}
-
-/** Bilinear sampling weighted by alpha, so transparent pixels never bleed into the edge. */
-function resample(image: Raster, width: number, height: number, map: (x: number, y: number) => [number, number]): Raster {
-  const source = image.data;
   const data = new Uint8ClampedArray(width * height * 4);
   for (let y = 0; y < height; y += 1) {
+    const v = originY + (y + 0.5) / scale;
     for (let x = 0; x < width; x += 1) {
-      const [sx, sy] = map(x, y);
+      const u = originX + (x + 0.5) / scale;
+      const sx = u * cos + v * sin;
+      const sy = v * cos - u * sin;
       const x0 = Math.floor(sx);
       const y0 = Math.floor(sy);
+      if (x0 < -1 || y0 < -1 || x0 >= fullWidth || y0 >= fullHeight) continue;
+      const fx = sx - x0;
+      const fy = sy - y0;
       let r = 0;
       let g = 0;
       let b = 0;
       let a = 0;
+      // Weighted by alpha, so transparent pixels never bleed into the edge.
       for (let k = 0; k < 4; k += 1) {
         const px = x0 + (k & 1);
         const py = y0 + (k >> 1);
-        if (px < 0 || py < 0 || px >= image.width || py >= image.height) continue;
-        const weight = (k & 1 ? sx - x0 : 1 - sx + x0) * (k >> 1 ? sy - y0 : 1 - sy + y0);
-        const i = (py * image.width + px) * 4;
-        const alpha = source[i + 3] * weight;
+        if (px < 0 || py < 0 || px >= fullWidth || py >= fullHeight) continue;
+        const i = (py * fullWidth + px) * 4;
+        if (source[i + 3] === 0) continue;
+        const alpha = source[i + 3] * (k & 1 ? fx : 1 - fx) * (k >> 1 ? fy : 1 - fy);
         r += source[i] * alpha;
         g += source[i + 1] * alpha;
         b += source[i + 2] * alpha;
@@ -336,35 +340,6 @@ function resample(image: Raster, width: number, height: number, map: (x: number,
     }
   }
   return { width, height, data };
-}
-
-/** Evens out exposure of dull or dark photos. Gains are capped so the garment keeps its real colour. */
-export function balanceExposure(image: Raster): Raster {
-  const data = new Uint8ClampedArray(image.data);
-  const histogram = new Uint32Array(256);
-  let count = 0;
-  for (let i = 0; i < data.length; i += 4) {
-    if (data[i + 3] < SOLID) continue;
-    histogram[Math.max(data[i], data[i + 1], data[i + 2])] += 1;
-    count += 1;
-  }
-  if (count === 0) return { ...image, data };
-  const percentile = (share: number) => {
-    let seen = 0;
-    for (let v = 0; v < 256; v += 1) {
-      seen += histogram[v];
-      if (seen >= count * share) return v;
-    }
-    return 255;
-  };
-  const high = percentile(0.98);
-  // Dark garments are meant to be dark: only mid-tones that miss some light are lifted.
-  const gain = high > 110 ? Math.min(1.18, 238 / high) : Math.min(1.08, 238 / Math.max(1, high));
-  if (gain <= 1.01) return { ...image, data };
-  for (let i = 0; i < data.length; i += 4) {
-    for (let c = 0; c < 3; c += 1) data[i + c] = data[i + c] * gain;
-  }
-  return { ...image, data };
 }
 
 export interface Palette {

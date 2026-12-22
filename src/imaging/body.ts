@@ -1,5 +1,6 @@
 import type { BodyAnchors, FitAdjustment, GarmentType } from '@/domain/types';
 
+import { median } from './background';
 import { subjectBounds, type Raster } from './raster';
 
 /** Used when the silhouette cannot be read, and for the built-in mannequin. */
@@ -8,53 +9,99 @@ export const DEFAULT_ANCHORS: BodyAnchors = {
   hipY: 0.5, hipWidth: 0.29, ankleY: 0.92, footY: 0.96,
 };
 
-/** Width of the run of solid pixels that crosses the body axis, ignoring arms held away from it. */
-function torsoRun(image: Raster, y: number, axis: number): { left: number; right: number } | null {
-  const row = Math.max(0, Math.min(image.height - 1, Math.round(y))) * image.width;
-  const solid = (x: number) => x >= 0 && x < image.width && image.data[(row + x) * 4 + 3] >= 128;
-  let start = Math.round(axis);
-  for (let offset = 0; !solid(start) && offset < image.width * 0.08; offset += 1) {
-    if (solid(Math.round(axis) + offset)) start = Math.round(axis) + offset;
-    else if (solid(Math.round(axis) - offset)) start = Math.round(axis) - offset;
+interface Run {
+  left: number;
+  right: number;
+}
+
+/** Runs of solid pixels in a row, from left to right. */
+function runs({ width, height, data }: Raster, y: number): Run[] {
+  const row = Math.max(0, Math.min(height - 1, Math.round(y))) * width;
+  const found: Run[] = [];
+  for (let x = 0; x < width; x += 1) {
+    if (data[(row + x) * 4 + 3] < 128) continue;
+    const left = x;
+    while (x + 1 < width && data[(row + x + 1) * 4 + 3] >= 128) x += 1;
+    found.push({ left, right: x });
   }
-  if (!solid(start)) return null;
-  let left = start;
-  let right = start;
-  while (solid(left - 1)) left -= 1;
-  while (solid(right + 1)) right += 1;
-  return { left, right };
+  return found;
 }
 
 /**
- * Finds shoulders, waist and hips on a standing, front-facing silhouette.
- * Heights follow average proportions; widths are read from the picture and only
- * clamped when arms merge with the torso.
+ * Part of the body that crosses the axis, ignoring arms held away from it. Between open
+ * legs the axis meets no body, and the two legs on its sides count as one.
+ */
+function crossing(image: Raster, y: number, axis: number): Run | null {
+  const reach = image.width * 0.08;
+  const near = runs(image, y).filter(({ left, right }) => left <= axis + reach && right >= axis - reach);
+  const hit = near.find(({ left, right }) => left <= axis && right >= axis);
+  if (hit || near.length === 0) return hit ?? null;
+  return { left: near[0].left, right: near[near.length - 1].right };
+}
+
+/**
+ * Finds head, shoulders, waist and hips on a standing, front-facing silhouette. The neck is
+ * looked for in the picture; without a visible one, as under long hair, average proportions
+ * apply. Widths are measured, and clamped where arms merge with the torso.
  */
 export function detectAnchors(image: Raster): BodyAnchors {
   const bounds = subjectBounds(image);
-  if (!bounds || bounds.height < bounds.width * 1.4) return DEFAULT_ANCHORS;
-  const at = (share: number) => bounds.y + bounds.height * share;
+  if (!bounds || bounds.height < bounds.width * 1.2) return DEFAULT_ANCHORS;
 
-  // The head is the steadiest reference for the body axis.
-  const head = torsoRun(image, at(0.07), bounds.x + bounds.width / 2);
-  const axis = head ? (head.left + head.right) / 2 : bounds.x + bounds.width / 2;
-  const measure = (share: number, min: number, max: number) => {
-    const run = torsoRun(image, at(share), axis);
-    const width = run ? run.right - run.left + 1 : 0;
-    return Math.max(bounds.height * min, Math.min(bounds.height * max, width)) / image.width;
+  // The torso is the widest part of the middle rows, also with a hand on the hip or in the air.
+  const middles: number[] = [];
+  for (let share = 0.28; share <= 0.46; share += 0.02) {
+    const widest = runs(image, bounds.y + bounds.height * share).sort((p, q) => q.right - q.left - p.right + p.left)[0];
+    if (widest) middles.push((widest.left + widest.right) / 2);
+  }
+  const torso = median(middles);
+  const bottom = bounds.y + bounds.height;
+  let headTop = bounds.y;
+  while (headTop < bottom && !crossing(image, headTop, torso)) headTop += 1;
+  const tall = bottom - headTop;
+  const at = (share: number) => headTop + tall * share;
+  const head = crossing(image, at(0.07), torso);
+  const axis = head ? (head.left + head.right) / 2 : torso;
+  const widthAt = (share: number) => {
+    const run = crossing(image, at(share), axis);
+    return run ? (run.right - run.left + 1) / tall : 0;
   };
+
+  let narrow = 0;
+  let shoulder = 0.18;
+  const headWidth = Math.max(widthAt(0.05), widthAt(0.07), widthAt(0.09));
+  let narrowest = headWidth * 0.8;
+  for (let share = 0.11; share <= 0.21; share += 0.005) {
+    const width = widthAt(share);
+    if (width >= narrowest) continue;
+    narrowest = width;
+    narrow = share;
+  }
+  if (narrow) {
+    const full = Math.max(widthAt(narrow + 0.06), widthAt(narrow + 0.08));
+    shoulder = narrow + 0.01;
+    while (shoulder < narrow + 0.08 && widthAt(shoulder) < full * 0.85) shoulder += 0.005;
+  }
+  // The rest of the body follows from the shoulders down.
+  const below = (share: number) => shoulder + (1 - shoulder) * share;
+  const waist = below(0.256);
+  const hip = below(0.39);
   const y = (share: number) => at(share) / image.height;
+  const measure = (share: number, min: number, max: number) => {
+    const width = median([-0.015, 0, 0.015].map((offset) => widthAt(share + offset)));
+    return (Math.max(min, Math.min(max, width)) * tall) / image.width;
+  };
 
   return {
     centerX: axis / image.width,
     headTopY: y(0),
-    neckY: y(0.145),
-    shoulderY: y(0.18),
-    shoulderWidth: measure(0.2, 0.2, 0.29),
-    waistY: y(0.39),
-    waistWidth: measure(0.39, 0.13, 0.24),
-    hipY: y(0.5),
-    hipWidth: measure(0.5, 0.16, 0.27),
+    neckY: y(shoulder - 0.035),
+    shoulderY: y(shoulder),
+    shoulderWidth: measure(shoulder + 0.02, 0.2, 0.29),
+    waistY: y(waist),
+    waistWidth: measure(waist, 0.13, 0.24),
+    hipY: y(hip),
+    hipWidth: measure(hip, 0.16, 0.27),
     ankleY: y(0.95),
     footY: y(1),
   };

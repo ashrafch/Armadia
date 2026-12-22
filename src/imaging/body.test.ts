@@ -4,6 +4,7 @@ import { GARMENT_TYPES } from '@/domain/types';
 
 import { DEFAULT_ANCHORS, detectAnchors, placeGarment } from './body';
 import type { Raster } from './raster';
+import { person, type Pose } from './scenes';
 
 function silhouette(offset = 0): Raster {
   const width = 300;
@@ -39,6 +40,30 @@ describe('detectAnchors', () => {
 
   it('falls back to defaults without a standing figure', () => {
     expect(detectAnchors({ width: 10, height: 10, data: new Uint8Array(400) })).toEqual(DEFAULT_ANCHORS);
+  });
+});
+
+describe('detectAnchors on real poses', () => {
+  // The drawn person: head top at 20 px, 660 px tall, shoulders 0.25, waist 0.17 and hips 0.2 of the height wide.
+  const poses: [string, Pose][] = [
+    ['relaxed', {}],
+    ['with a hand on the hip', { arms: [[0.09, 0.12, 0, 0.26], [0.05, 0.16, 0.07, 0.32]] }],
+    ['with an arm in the air', { arms: [[0.06, -0.12, 0.05, -0.27], [0.05, 0.16, 0.07, 0.32]] }],
+    ['with open legs', { stance: 0.16 }],
+    ['with long hair', { hair: true }],
+  ];
+  it.each(poses)('measures a person %s', (_, pose) => {
+    const anchors = detectAnchors(person(pose));
+    expect(Math.abs(anchors.centerX - 0.5)).toBeLessThan(0.015);
+    expect(Math.abs(anchors.headTopY - 20 / 700)).toBeLessThan(0.01);
+    expect(Math.abs(anchors.shoulderY - (20 + 660 * 0.18) / 700)).toBeLessThan(0.015);
+    expect(Math.abs(anchors.shoulderWidth - (0.25 * 660) / 440)).toBeLessThan(0.03);
+    expect(Math.abs(anchors.waistWidth - (0.17 * 660) / 440)).toBeLessThan(0.03);
+    expect(Math.abs(anchors.hipWidth - (0.2 * 660) / 440)).toBeLessThan(0.03);
+  });
+
+  it('finds the lower shoulders of a child', () => {
+    expect(Math.abs(detectAnchors(person({ neck: 0.2 })).shoulderY - (20 + 660 * 0.23) / 700)).toBeLessThan(0.015);
   });
 });
 
