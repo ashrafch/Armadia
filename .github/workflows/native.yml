@@ -1,7 +1,7 @@
 name: Native
 
 on:
-  pull_request:
+  push:
     paths:
       - modules/**
       - assets/images/**
@@ -25,7 +25,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: native-${{ github.event.pull_request.number || github.run_id }}
+  group: native-${{ github.event_name == 'push' && github.ref || github.run_id }}
   cancel-in-progress: true
 
 env:
@@ -34,11 +34,11 @@ env:
 jobs:
   android:
     name: Android
-    if: github.event_name == 'pull_request' || inputs.android != 'none'
+    if: github.event_name == 'push' || inputs.android != 'none'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
-      VARIANT: ${{ inputs.android || 'debug' }}
+      VARIANT: ${{ inputs.android || 'release' }}
     steps:
       - uses: actions/checkout@v7
         with:

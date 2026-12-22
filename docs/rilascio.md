@@ -2,10 +2,10 @@
 
 ## Provare la build
 
-La CI controlla tipi, lint, test e bundle a ogni pull request. Il workflow **Native** compila l'app vera:
+La CI controlla tipi, lint, test e bundle a ogni push. Il workflow **Native** compila l'app vera:
 
-- da solo, in debug Android, quando cambiano `modules/`, icone, `app.json` o dipendenze;
-- a mano da *Actions › Native*: `release` dà un APK installabile, `ios` una build per simulatore.
+- da solo quando cambiano `modules/`, icone, `app.json` o dipendenze, con un APK installabile tra gli *Artifacts*;
+- a mano da *Actions › Native*, dove `ios` aggiunge una build per simulatore.
 
 ## Cosa verificare su un telefono
 
