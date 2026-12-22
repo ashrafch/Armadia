@@ -43,7 +43,9 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <StatusBar style="dark" />
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.cotton } }} />
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.cotton } }}>
+        <Stack.Screen name="add" options={{ presentation: 'transparentModal', animation: 'fade', contentStyle: { backgroundColor: 'transparent' } }} />
+      </Stack>
     </GestureHandlerRootView>
   );
 }

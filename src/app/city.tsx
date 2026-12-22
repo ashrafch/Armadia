@@ -1,8 +1,9 @@
 import { useState } from 'react';
+import { View } from 'react-native';
 
 import { useStore } from '@/data/store';
 import { searchCities } from '@/data/weather';
-import { Button, goBack, Input, Notice, Row, Screen, Type } from '@/ui/kit';
+import { Button, goBack, Input, List, Notice, Row, Screen, Type } from '@/ui/kit';
 
 export default function CityScreen() {
   const setSetting = useStore((state) => state.setSetting);
@@ -30,9 +31,9 @@ export default function CityScreen() {
       <Button label="Cerca" icon="search" busy={busy} disabled={name.trim().length < 2} onPress={() => search()} />
       {failed ? <Notice tone="error">Ricerca non riuscita. Controlla la connessione e riprova.</Notice> : null}
       {results?.length === 0 ? <Type style={{ marginTop: 16 }}>Nessuna città con questo nome.</Type> : null}
-      {results?.map(({ region, ...city }) => (
+      {results && results.length > 0 ? <View style={{ marginTop: 16 }}><List>{results.map(({ region, ...city }) => (
         <Row key={`${city.latitude},${city.longitude}`} title={city.name} detail={region} onPress={() => setSetting('city', city).then(goBack)} />
-      ))}
+      ))}</List></View> : null}
     </Screen>
   );
 }

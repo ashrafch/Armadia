@@ -10,7 +10,7 @@ import { fetchTripWeather } from '@/features/trip-weather';
 import { searchCities } from '@/data/weather';
 import { GarmentArt } from '@/ui/garment-art';
 import { Icon } from '@/ui/icon';
-import { Button, Empty, Input, Notice, Options, Row, Screen, Section, Type } from '@/ui/kit';
+import { Button, Empty, Input, List, Notice, Options, Row, Screen, Section, Type } from '@/ui/kit';
 import { colors, space } from '@/ui/theme';
 
 export default function TripScreen() {
@@ -62,21 +62,21 @@ export default function TripScreen() {
         {list.outfits.length === 0 ? <Empty title="Non bastano i capi disponibili" text="Per ogni giorno servono almeno un sopra, un sotto e delle scarpe puliti." /> : (
           <>
             <Section title="Capi da portare">
-              {list.garmentIds.map((id) => {
+              <List>{list.garmentIds.map((id) => {
                 const garment = byId.get(id);
                 if (!garment) return null;
                 const location = locate(garment);
                 return <Row key={id} title={garment.name} detail={location ? `${location.slot.label}, ${placeName(location)}` : 'Senza posto'} leading={<GarmentArt garment={garment} style={{ width: 40, height: 48 }} />} trailing={mark(id)} onPress={() => toggle(id)} />;
-              })}
+              })}</List>
             </Section>
             <Section title="Non dimenticare">
-              {list.essentials.map((item) => <Row key={item} title={item} trailing={mark(item)} onPress={() => toggle(item)} />)}
+              <List>{list.essentials.map((item) => <Row key={item} title={item} trailing={mark(item)} onPress={() => toggle(item)} />)}</List>
             </Section>
             <Section title="Un outfit al giorno">
-              {list.outfits.map((ids, index) => {
+              <List>{list.outfits.map((ids, index) => {
                 const name = formatDay(addDays(today(), offset + index));
                 return <Row key={name} title={name} detail={ids.map((id) => byId.get(id)?.name).filter(Boolean).join(', ')} onPress={() => router.push({ pathname: '/outfit/new', params: { ids: ids.join(','), name } })} />;
-              })}
+              })}</List>
             </Section>
           </>
         )}

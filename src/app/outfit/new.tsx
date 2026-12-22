@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { newId, useStore } from '@/data/store';
 import { seasonOf } from '@/domain/dates';
 import { OCCASIONS, suggestOutfits } from '@/domain/outfits';
-import { today, useForecast } from '@/features/hooks';
+import { today, useForecast, useToday } from '@/features/hooks';
 import { OutfitStudio } from '@/features/outfit-studio';
 import { Button, goBack, Input, Screen } from '@/ui/kit';
 
@@ -13,7 +13,8 @@ export default function OutfitEditorScreen() {
   const params = useLocalSearchParams<{ id?: string; include?: string; ids?: string; name?: string }>();
   const { outfits, garments, wearLog, putOutfit } = useStore();
   const existing = outfits.find((outfit) => outfit.id === params.id);
-  const weather = useForecast().days.find((day) => day.date === today());
+  const date = useToday();
+  const weather = useForecast().days.find((day) => day.date === date);
   const [selected, setSelected] = useState<string[]>(existing?.garmentIds ?? params.ids?.split(',') ?? (params.include ? [params.include] : []));
   const [name, setName] = useState(existing?.name ?? params.name ?? '');
   const [round, setRound] = useState(0);

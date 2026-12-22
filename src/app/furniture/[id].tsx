@@ -42,8 +42,8 @@ export default function FurnitureScreen() {
             {inside.length === 0 ? <Type color={colors.textSoft}>Vuoto.</Type> : (
               <>
                 {selected ? instructionsFor(slot.kind, inside).map((tip) => <Type key={tip} color={colors.textSoft} style={{ marginBottom: space.s }}>{tip}</Type>) : null}
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -5, rowGap: space.m }}>
-                  {inside.map((garment) => <GarmentTile key={garment.id} garment={garment} width="25%" onPress={() => router.push(`/garment/${garment.id}`)} />)}
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', margin: -6 }}>
+                  {inside.map((garment) => <GarmentTile key={garment.id} garment={garment} width="33.33%" onPress={() => router.push(`/garment/${garment.id}`)} />)}
                 </View>
               </>
             )}

@@ -18,14 +18,16 @@ interface Props {
   highlighted?: string[];
   onPressSlot?: (id: string) => void;
   showLabels?: boolean;
+  /** Small picture: marks compartments without naming them. */
+  compact?: boolean;
 }
 
 /** The furniture photo, or a drawing of it, with its compartments marked. */
-export function FurnitureView({ furniture, slots, height, maxWidth, highlighted, onPressSlot, showLabels = true }: Props) {
+export function FurnitureView({ furniture, slots, height, maxWidth, highlighted, onPressSlot, showLabels = true, compact = false }: Props) {
   const width = Math.min(maxWidth, height * furniture.imageAspect);
   const fitted = width / furniture.imageAspect;
   return (
-    <View style={{ width, height: fitted, borderRadius: 10, overflow: 'hidden', alignSelf: 'center' }}>
+    <View style={{ width, height: fitted, borderRadius: compact ? 12 : 16, overflow: 'hidden', alignSelf: 'center' }}>
       {furniture.image ? (
         <Image source={{ uri: imageUri(furniture.image) }} style={StyleSheet.absoluteFill} contentFit="fill" accessibilityLabel={`Foto di ${furniture.name}`} />
       ) : (
@@ -50,7 +52,7 @@ export function FurnitureView({ furniture, slots, height, maxWidth, highlighted,
               on && styles.on,
             ]}
           >
-            {showLabels || on ? (
+            {showLabels || (on && !compact) ? (
               <View style={[styles.tag, on && { backgroundColor: colors.plum }]}>
                 <Type variant="label" numberOfLines={1} color={on ? colors.paper : colors.text} style={{ fontSize: 12, lineHeight: 16 }}>{slot.label}</Type>
               </View>
@@ -65,7 +67,7 @@ export function FurnitureView({ furniture, slots, height, maxWidth, highlighted,
 function FurnitureDrawing({ slots }: { slots: SlotLike[] }) {
   return (
     <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">
-      <Rect x={0} y={0} width={100} height={100} fill="#CDBFD3" />
+      <Rect x={0} y={0} width={100} height={100} fill="#D9C9DC" />
       {slots.map((slot) => {
         const box = { x: slot.x * 100, y: slot.y * 100, width: slot.w * 100, height: slot.h * 100 };
         const middle = box.x + box.width / 2;
@@ -88,7 +90,7 @@ function FurnitureDrawing({ slots }: { slots: SlotLike[] }) {
 const styles = StyleSheet.create({
   slot: { position: 'absolute', borderRadius: 4, justifyContent: 'center', alignItems: 'center' },
   onPhoto: { borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.9)' },
-  dimmed: { backgroundColor: 'rgba(42,26,46,0.42)' },
+  dimmed: { backgroundColor: 'rgba(41,24,44,0.42)' },
   on: { borderWidth: 3, borderColor: colors.brass },
   tag: { backgroundColor: 'rgba(255,255,255,0.92)', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6, maxWidth: '96%' },
 });

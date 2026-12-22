@@ -4,7 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
-import Svg, { Path } from 'react-native-svg';
+import Svg, { Defs, Ellipse, LinearGradient, Path, Stop } from 'react-native-svg';
 
 import type { BodyModel, FitAdjustment, Garment } from '@/domain/types';
 import { DEFAULT_ANCHORS, NO_ADJUSTMENT, placeGarment } from '@/imaging/body';
@@ -43,7 +43,17 @@ export function DressedModel({ body, garments, height, adjusting = null, onAdjus
       {body ? (
         <Image source={{ uri: imageUri(body.image) }} style={StyleSheet.absoluteFill} contentFit="contain" />
       ) : (
-        <Svg width={width} height={height} viewBox="0 0 62 100"><Path d={MANNEQUIN} fill={colors.mist} /></Svg>
+        <Svg width={width} height={height} viewBox="0 0 62 100">
+          <Defs>
+            <LinearGradient id="linen" x1="0" x2="1" y1="0" y2="0.25">
+              <Stop offset="0" stopColor={colors.paper} />
+              <Stop offset="0.55" stopColor={colors.cotton} />
+              <Stop offset="1" stopColor={colors.mist} />
+            </LinearGradient>
+          </Defs>
+          <Ellipse cx={31} cy={97.2} rx={15} ry={1.5} fill={colors.plum} fillOpacity={0.13} />
+          <Path d={MANNEQUIN} fill="url(#linen)" />
+        </Svg>
       )}
       {placed.map(({ garment, place }) => (
         <PlacedGarment

@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, useWindowDimensions, View } from 'react-native';
+import { useWindowDimensions, View } from 'react-native';
 
 import { AiError, analyzeFurniture, useAiReady } from '@/ai/client';
 import { newId, useStore } from '@/data/store';
@@ -10,8 +10,9 @@ import { SLOT_KINDS, type Furniture, type Slot } from '@/domain/types';
 import { SlotEditor } from '@/features/slot-editor';
 import { storeFurniturePhoto } from '@/imaging/process';
 import { pickPhotos } from '@/ui/dialogs';
-import { Button, goBack, Input, Notice, Options, Row, Screen, Type } from '@/ui/kit';
+import { Button, goBack, Input, List, Notice, Options, Row, Screen, Type } from '@/ui/kit';
 import { colors, MAX_WIDTH, space } from '@/ui/theme';
+import { Working } from '@/ui/working';
 
 type Draft = Omit<Furniture, 'widthCm' | 'heightCm'> & { widthCm: string; heightCm: string };
 
@@ -85,10 +86,7 @@ export default function FurnitureEditorScreen() {
   if (busy) {
     return (
       <Screen title="Un attimo" back>
-        <View style={{ alignItems: 'center', gap: space.l, paddingVertical: space.xxl * 2 }}>
-          <ActivityIndicator size="large" color={colors.brass} />
-          <Type variant="heading">{aiReady ? 'Cerco ripiani, aste e cassetti' : 'Preparo la foto'}</Type>
-        </View>
+        <Working label={aiReady ? 'Cerco ripiani, aste e cassetti' : 'Preparo la foto'} />
       </Screen>
     );
   }
@@ -103,9 +101,12 @@ export default function FurnitureEditorScreen() {
           <Button kind="secondary" label="Scegli dalle foto" icon="photos" onPress={() => start('library')} />
         </View>
         <Type variant="heading">Oppure parti da uno schema</Type>
-        {FURNITURE_TEMPLATES.map((template) => (
-          <Row key={template.id} title={template.label} detail={`${template.slots.length} scomparti`} onPress={() => applyTemplate(template.id)} />
-        ))}
+        <View style={{ height: space.m }} />
+        <List>
+          {FURNITURE_TEMPLATES.map((template) => (
+            <Row key={template.id} title={template.label} detail={`${template.slots.length} scomparti`} onPress={() => applyTemplate(template.id)} />
+          ))}
+        </List>
       </Screen>
     );
   }

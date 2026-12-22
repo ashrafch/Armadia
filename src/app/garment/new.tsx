@@ -1,18 +1,22 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { View } from 'react-native';
 
-import { AiError, analyzeGarment, studioGarment, useAiReady } from '@/ai/client';
+import { AiError, analyzeGarment, detectGarments, studioGarment, useAiReady, type DetectedGarment } from '@/ai/client';
 import { newId, useStore } from '@/data/store';
 import { GARMENT_INFO } from '@/domain/catalog';
 import type { Garment } from '@/domain/types';
 import { GarmentForm, suggestedName } from '@/features/garment-form';
+import { GroupPhoto } from '@/features/group-photo';
+import { photoTips } from '@/features/photo-tips';
 import { deleteImage } from '@/imaging/files';
-import { processGarmentPhoto } from '@/imaging/process';
-import { pickPhotos } from '@/ui/dialogs';
+import { normalizePhoto, processGarmentPhoto } from '@/imaging/process';
+import { attempt, pickPhotos } from '@/ui/dialogs';
 import { GarmentArt, glyphAspect } from '@/ui/garment-art';
 import { Button, goBack, Notice, Screen, Type } from '@/ui/kit';
-import { colors, radius, space } from '@/ui/theme';
+import { Stage } from '@/ui/stage';
+import { colors, space } from '@/ui/theme';
+import { Working } from '@/ui/working';
 
 function blankGarment(): Garment {
   const info = GARMENT_INFO.tshirt;
@@ -24,8 +28,10 @@ function blankGarment(): Garment {
   };
 }
 
+type Source = 'camera' | 'library' | 'group';
+
 export default function NewGarmentScreen() {
-  const { source } = useLocalSearchParams<{ source?: 'camera' | 'library' }>();
+  const { source } = useLocalSearchParams<{ source?: Source }>();
   const putGarment = useStore((state) => state.putGarment);
   const aiReady = useAiReady();
   const [queue, setQueue] = useState<string[]>([]);
@@ -33,6 +39,8 @@ export default function NewGarmentScreen() {
   const [draft, setDraft] = useState<Garment | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ text: string; tone: 'info' | 'error' } | null>(null);
+
+  const [group, setGroup] = useState<{ uri: string; aspect: number; found: DetectedGarment[] } | null>(null);
 
   const processNext = async (photos: string[]) => {
     const [uri, ...rest] = photos;
@@ -42,10 +50,12 @@ export default function NewGarmentScreen() {
     setBusy('Tolgo lo sfondo e raddrizzo il capo');
     try {
       const result = await processGarmentPhoto(uri);
-      const { clean, ...picture } = result;
+      const { clean, issues, ...picture } = result;
+      const tips = photoTips(issues);
       let garment: Garment = { ...blankGarment(), ...picture };
       garment.name = suggestedName(garment.type, garment.color);
-      if (!clean) setNotice({ tone: 'info', text: 'Lo sfondo è troppo simile al capo o troppo pieno, quindi ho lasciato la foto com’è. Per un ritaglio pulito, rifalla su un piano a tinta unita.' });
+      if (!clean) setNotice({ tone: 'info', text: `Ho lasciato la foto com’è. ${tips || 'Per un ritaglio pulito, rifalla su un piano a tinta unita.'}` });
+      else if (tips) setNotice({ tone: 'info', text: `${tips} Se il risultato non ti convince, rifalla.` });
       if (aiReady) {
         setBusy('Riconosco tipo, colore e tessuto');
         try {
@@ -63,18 +73,40 @@ export default function NewGarmentScreen() {
     }
   };
 
-  const choose = async (from: 'camera' | 'library') => {
-    const photos = await pickPhotos(from, true);
-    if (photos.length === 0) return;
+  const start = async (photos: string[]) => {
+    setGroup(null);
     setTotal(photos.length);
     await processNext(photos);
+  };
+
+  const findGarments = async () => {
+    const [photo] = await pickPhotos('library');
+    if (!photo) return;
+    setNotice(null);
+    setBusy('Cerco i capi nella foto');
+    try {
+      const { uri, width, height } = await normalizePhoto(photo, 2400);
+      const found = await detectGarments(uri);
+      if (found.length > 0) setGroup({ uri, aspect: width / height, found });
+      else setNotice({ tone: 'info', text: 'Non vedo capi in questa foto. Stendili separati, su un piano a tinta unita.' });
+    } catch (error) {
+      setNotice({ tone: 'error', text: error instanceof AiError ? error.message : 'Non riesco a leggere questa foto. Provane un’altra.' });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const choose = async (from: Source) => {
+    if (from === 'group') return findGarments();
+    const photos = await pickPhotos(from, true);
+    if (photos.length > 0) await start(photos);
   };
 
   const started = useRef(false);
   useEffect(() => {
     if (!source || started.current) return;
     started.current = true;
-    void choose(source);
+    attempt(choose(source));
     // Runs once: the source only says which picker to open first.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [source]);
@@ -114,15 +146,13 @@ export default function NewGarmentScreen() {
     >
       {notice ? <Notice tone={notice.tone}>{notice.text}</Notice> : null}
       {busy ? (
-        <View style={{ alignItems: 'center', gap: space.l, paddingVertical: space.xxl * 2 }}>
-          <ActivityIndicator size="large" color={colors.brass} />
-          <Type variant="heading" style={{ textAlign: 'center' }}>{busy}</Type>
-        </View>
+        <Working label={busy} />
+      ) : group ? (
+        <GroupPhoto uri={group.uri} aspect={group.aspect} found={group.found} onConfirm={start} />
       ) : draft ? (
         <>
-          <View style={{ backgroundColor: colors.paper, borderRadius: radius.l, padding: space.xl, height: 320, marginBottom: space.l }}>
-            <GarmentArt garment={draft} style={{ flex: 1 }} />
-          </View>
+          <Stage shades={[draft.color]} height={320}><GarmentArt garment={draft} style={{ width: '100%', height: '100%' }} /></Stage>
+          <View style={{ height: space.l }} />
           {draft.originalImage && aiReady ? <Button kind="secondary" icon="sparkle" label="Rendila una foto da studio" onPress={() => studio()} style={{ marginBottom: space.xl }} /> : null}
           <GarmentForm value={draft} onChange={setDraft} />
         </>
@@ -133,6 +163,7 @@ export default function NewGarmentScreen() {
           </Type>
           <Button label="Scatta una foto" icon="camera" onPress={() => choose('camera')} />
           <Button kind="secondary" label="Scegli dalle foto, anche più di una" icon="photos" onPress={() => choose('library')} />
+          {aiReady ? <Button kind="secondary" label="Tanti capi in una foto sola" icon="sparkle" onPress={() => choose('group')} /> : null}
           <Button kind="quiet" label="Aggiungi senza foto" onPress={() => { setNotice(null); setDraft(blankGarment()); }} />
         </View>
       )}

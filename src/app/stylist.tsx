@@ -6,16 +6,20 @@ import { AiError, askStylist, useAiReady, type StylistAnswer } from '@/ai/client
 import { useStore } from '@/data/store';
 import { GARMENT_INFO } from '@/domain/catalog';
 import { formatDay } from '@/domain/dates';
-import { today, useForecast } from '@/features/hooks';
+import { today, useForecast, useToday } from '@/features/hooks';
+import { Card } from '@/ui/card';
+import { Palette } from '@/ui/figures';
 import { GarmentArt } from '@/ui/garment-art';
-import { Button, Chip, ChipRow, Empty, Input, Notice, Screen, Section, Type } from '@/ui/kit';
-import { colors, space } from '@/ui/theme';
+import { Button, Chip, ChipRow, Empty, Input, Notice, Screen, Type } from '@/ui/kit';
+import { space } from '@/ui/theme';
+import { stageTone } from '@/ui/tone';
 
 const IDEAS = ['Colloquio di lavoro', 'Matrimonio di pomeriggio', 'Primo appuntamento', 'Weekend in montagna'];
 
 export default function StylistScreen() {
   const garments = useStore((state) => state.garments);
-  const weather = useForecast().days.find((day) => day.date === today());
+  const date = useToday();
+  const weather = useForecast().days.find((day) => day.date === date);
   const ready = useAiReady();
   const [question, setQuestion] = useState('');
   const [answer, setAnswer] = useState<StylistAnswer | null>(null);
@@ -52,16 +56,21 @@ export default function StylistScreen() {
       <ChipRow>{IDEAS.map((idea) => <Chip key={idea} label={idea} onPress={() => setQuestion(idea)} />)}</ChipRow>
       <View style={{ height: space.l }} />
       {error ? <Notice tone="error">{error}</Notice> : null}
-      {answer ? <Type>{answer.message}</Type> : null}
-      {answer?.outfits.map((outfit) => (
-        <Section key={outfit.title} title={outfit.title}>
-          <View style={{ flexDirection: 'row', gap: space.m, marginBottom: space.m }}>
-            {outfit.garmentIds.map((id) => garments.find((garment) => garment.id === id)).map((garment) => garment ? <GarmentArt key={garment.id} garment={garment} style={{ flex: 1, height: 110 }} /> : null)}
-          </View>
-          <Type color={colors.textSoft}>{outfit.why}</Type>
-          <Button kind="secondary" label="Provalo" icon="person" style={{ marginTop: space.m }} onPress={() => router.push({ pathname: '/outfit/new', params: { ids: outfit.garmentIds.join(','), name: outfit.title } })} />
-        </Section>
-      ))}
+      {answer ? <Card tone="plum"><Type>{answer.message}</Type></Card> : null}
+      <View style={{ gap: space.m, marginTop: space.m }}>
+        {answer?.outfits.map((outfit) => {
+          const worn = outfit.garmentIds.flatMap((id) => garments.find((garment) => garment.id === id) ?? []);
+          return (
+            <Card key={outfit.title} title={outfit.title} aside={<Palette hexes={worn.map((garment) => garment.color)} />} background={stageTone(worn.map((garment) => garment.color)).wash}>
+              <View style={{ flexDirection: 'row', gap: space.m, marginVertical: space.l }}>
+                {worn.map((garment) => <GarmentArt key={garment.id} garment={garment} style={{ flex: 1, height: 116 }} />)}
+              </View>
+              <Type>{outfit.why}</Type>
+              <Button label="Provalo" icon="person" style={{ marginTop: space.l }} onPress={() => router.push({ pathname: '/outfit/new', params: { ids: outfit.garmentIds.join(','), name: outfit.title } })} />
+            </Card>
+          );
+        })}
+      </View>
     </Screen>
   );
 }

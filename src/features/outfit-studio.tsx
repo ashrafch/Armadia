@@ -3,10 +3,14 @@ import { ScrollView, useWindowDimensions, View } from 'react-native';
 
 import { useStore } from '@/data/store';
 import { GARMENT_INFO } from '@/domain/catalog';
+import { describeHarmony } from '@/domain/harmony';
 import type { Layer } from '@/domain/types';
 import { DressedModel } from '@/ui/dressed-model';
+import { attempt } from '@/ui/dialogs';
+import { Palette } from '@/ui/figures';
 import { Button, Type } from '@/ui/kit';
-import { colors, radius, space } from '@/ui/theme';
+import { Stage } from '@/ui/stage';
+import { colors, space } from '@/ui/theme';
 
 import { GarmentTile } from './garment-tile';
 import { useGarments } from './hooks';
@@ -47,7 +51,7 @@ export function OutfitStudio({ selected, onChange }: Props) {
 
   return (
     <View>
-      <View style={{ alignItems: 'center', backgroundColor: colors.paper, borderRadius: radius.l, paddingVertical: space.l, overflow: 'hidden' }}>
+      <Stage shades={worn.map((garment) => garment.color)}>
         <DressedModel
           body={settings.body}
           garments={worn}
@@ -55,10 +59,11 @@ export function OutfitStudio({ selected, onChange }: Props) {
           adjusting={adjusting}
           onAdjust={(id, fit) => {
             const garment = garments.find((item) => item.id === id);
-            if (garment) void putGarment({ ...garment, fit });
+            if (garment) attempt(putGarment({ ...garment, fit }));
           }}
         />
-      </View>
+        {worn.length > 1 ? <View style={{ position: 'absolute', left: space.l, right: space.l, top: space.l, flexDirection: 'row', justifyContent: 'space-between' }}><Type variant="label" color={colors.text}>{describeHarmony(worn.map((garment) => garment.color)).label}</Type><Palette hexes={worn.map((garment) => garment.color)} /></View> : null}
+      </Stage>
       {target ? (
         <View style={{ marginTop: space.s }}>
           <Type variant="small" style={{ textAlign: 'center' }}>Trascina {target.name} per spostarlo, pizzica per ridimensionarlo.</Type>
@@ -79,10 +84,10 @@ export function OutfitStudio({ selected, onChange }: Props) {
         if (options.length === 0) return null;
         return (
           <View key={layer} style={{ marginTop: space.l }}>
-            <Type variant="heading" style={{ marginBottom: space.s }}>{label}</Type>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -space.l }} contentContainerStyle={{ paddingHorizontal: space.l - 5 }}>
+            <Type variant="cardTitle" style={{ marginBottom: space.s }}>{label}</Type>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -space.l }} contentContainerStyle={{ paddingHorizontal: space.l - 6 }}>
               {options.map((garment) => (
-                <GarmentTile key={garment.id} garment={garment} width={112} selected={selected.includes(garment.id)} onPress={() => toggle(garment.id, layer, single)} />
+                <GarmentTile key={garment.id} garment={garment} width={124} selected={selected.includes(garment.id)} onPress={() => toggle(garment.id, layer, single)} />
               ))}
             </ScrollView>
           </View>

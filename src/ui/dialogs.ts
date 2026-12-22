@@ -29,6 +29,14 @@ export async function pickPhotos(source: 'camera' | 'library', multiple = false)
   return result.canceled ? [] : result.assets.map((asset) => asset.uri);
 }
 
+/** Runs a change that no button is waiting for and says so when it fails. */
+export function attempt(change: Promise<unknown>): void {
+  change.catch((error: unknown) => {
+    console.error('Action failed', error);
+    showMessage('Operazione non riuscita', 'Le modifiche non sono state salvate. Riprova.');
+  });
+}
+
 export function showMessage(title: string, message: string): void {
   if (Platform.OS === 'web') window.alert(`${title}\n\n${message}`);
   else Alert.alert(title, message);

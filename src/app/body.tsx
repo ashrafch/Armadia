@@ -1,15 +1,18 @@
 import { useState } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { View } from 'react-native';
 
 import { AiError, studioBody, useAiReady } from '@/ai/client';
 import { useStore } from '@/data/store';
 import type { BodyModel } from '@/domain/types';
+import { photoTips } from '@/features/photo-tips';
 import { deleteImage } from '@/imaging/files';
 import { processBodyPhoto } from '@/imaging/process';
 import { confirm, pickPhotos } from '@/ui/dialogs';
 import { DressedModel } from '@/ui/dressed-model';
 import { Button, Notice, Screen, Type } from '@/ui/kit';
-import { colors, radius, space } from '@/ui/theme';
+import { Stage } from '@/ui/stage';
+import { colors, space } from '@/ui/theme';
+import { Working } from '@/ui/working';
 
 export default function BodyScreen() {
   const body = useStore((state) => state.settings.body);
@@ -32,7 +35,9 @@ export default function BodyScreen() {
     try {
       const result = await processBodyPhoto(uri);
       await replaceBody(result.body);
-      if (!result.clean) setNotice('Lo sfondo non si stacca bene. Per vestirti meglio, rifai la foto davanti a una parete libera.');
+      const tips = photoTips(result.issues);
+      if (!result.clean) setNotice(`Lo sfondo non si stacca bene. ${tips || 'Per vestirti meglio, rifai la foto davanti a una parete libera.'}`);
+      else if (tips) setNotice(tips);
     } catch (error) {
       console.error('Body photo failed', error);
       setNotice('Non riesco a elaborare questa foto. Riprova con una foto a figura intera.');
@@ -68,15 +73,10 @@ export default function BodyScreen() {
     <Screen title="Il tuo modello" back>
       {notice ? <Notice>{notice}</Notice> : null}
       {busy ? (
-        <View style={{ alignItems: 'center', gap: space.l, paddingVertical: space.xxl * 2 }}>
-          <ActivityIndicator size="large" color={colors.brass} />
-          <Type variant="heading" style={{ textAlign: 'center' }}>{busy}</Type>
-        </View>
+        <Working label={busy} />
       ) : (
         <>
-          <View style={{ alignItems: 'center', backgroundColor: colors.paper, borderRadius: radius.l, paddingVertical: space.l }}>
-            <DressedModel body={body} garments={[]} height={420} />
-          </View>
+          <Stage shades={[]}><DressedModel body={body} garments={[]} height={420} /></Stage>
           <Type color={colors.textSoft} style={{ marginVertical: space.l }}>
             Mettiti davanti a una parete libera, in piedi e di fronte, con le braccia un po’ staccate dal corpo e vestiti aderenti. Inquadra dalla testa ai piedi. Armadia toglie lo sfondo, ti raddrizza e ti centra: le tue proporzioni restano le tue.
           </Type>

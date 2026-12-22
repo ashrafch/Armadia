@@ -6,10 +6,11 @@ import { useStore } from '@/data/store';
 import { addDays, seasonOf } from '@/domain/dates';
 import { wearCounts } from '@/domain/insights';
 import { planStorage, type StoragePlan } from '@/domain/storage';
+import { Card } from '@/ui/card';
 import { FurnitureView } from '@/features/furniture-view';
 import { GarmentTile } from '@/features/garment-tile';
 import { today } from '@/features/hooks';
-import { Button, Empty, goBack, Notice, Options, Row, Screen, Section, Type } from '@/ui/kit';
+import { Button, Empty, goBack, List, Notice, Options, Row, Screen, Section, Type } from '@/ui/kit';
 import { colors, MAX_WIDTH, space } from '@/ui/theme';
 
 /** First the proposal, then one compartment at a time while the user puts clothes away. */
@@ -51,7 +52,7 @@ export default function OrganizeScreen() {
     const group = groups[step];
     if (!group) {
       return (
-        <Screen title="Tutto a posto" footer={<Button label="Fine" icon="check" onPress={goBack} />}>
+        <Screen inner title="Tutto a posto" footer={<Button label="Fine" icon="check" onPress={goBack} />}>
           <Type color={colors.textSoft}>Da ora ogni outfit ti dice in quale scomparto trovare i capi. Se ne sposti uno, aggiornalo dalla sua scheda.</Type>
         </Screen>
       );
@@ -65,6 +66,7 @@ export default function OrganizeScreen() {
     };
     return (
       <Screen
+        inner
         title={slot.label}
         subtitle={`${item.name}, passaggio ${step + 1} di ${groups.length}`}
         footer={(
@@ -79,15 +81,15 @@ export default function OrganizeScreen() {
       >
         <FurnitureView furniture={item} slots={slots.filter((other) => other.furnitureId === item.id)} highlighted={[slot.id]} showLabels={false} height={260} maxWidth={stage} />
         <Section title={group.garmentIds.length === 1 ? 'Metti dentro 1 capo' : `Metti dentro ${group.garmentIds.length} capi, in quest’ordine`}>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -5, rowGap: space.m }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', margin: -6 }}>
             {group.garmentIds.map((id, index) => {
               const garment = byId.get(id);
-              return garment ? <GarmentTile key={id} garment={garment} caption={`${index + 1}º`} width="25%" onPress={() => router.push(`/garment/${id}`)} /> : null;
+              return garment ? <GarmentTile key={id} garment={garment} caption={`${index + 1}º`} width="33.33%" onPress={() => router.push(`/garment/${id}`)} /> : null;
             })}
           </View>
         </Section>
         <Section title="Come fare">
-          {group.instructions.map((tip) => <Type key={tip} style={{ marginBottom: space.s }}>{tip}</Type>)}
+          <Card tone="petrol">{group.instructions.map((tip, index) => <Type key={tip} style={{ marginTop: index > 0 ? space.m : 0 }}>{tip}</Type>)}</Card>
         </Section>
       </Screen>
     );
@@ -112,10 +114,10 @@ export default function OrganizeScreen() {
         const item = furniture.find((other) => other.id === group.furnitureId);
         return (
           <Section key={group.slotId} title={slot?.label ?? ''} action={<Type variant="small">{item?.name}</Type>}>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -5, rowGap: space.m }}>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', margin: -6 }}>
               {group.garmentIds.map((id) => {
                 const garment = byId.get(id);
-                return garment ? <GarmentTile key={id} garment={garment} width="25%" onPress={() => router.push(`/garment/${id}`)} /> : null;
+                return garment ? <GarmentTile key={id} garment={garment} width="33.33%" onPress={() => router.push(`/garment/${id}`)} /> : null;
               })}
             </View>
           </Section>
@@ -123,7 +125,7 @@ export default function OrganizeScreen() {
       })}
       {plan.unplaced.length > 0 ? (
         <Section title="Restano fuori">
-          {plan.unplaced.map(({ garmentId, reason }) => <Row key={garmentId} title={byId.get(garmentId)?.name ?? ''} detail={reason} onPress={() => router.push(`/garment/${garmentId}`)} />)}
+          <List>{plan.unplaced.map(({ garmentId, reason }) => <Row key={garmentId} title={byId.get(garmentId)?.name ?? ''} detail={reason} onPress={() => router.push(`/garment/${garmentId}`)} />)}</List>
           <Button kind="secondary" label="Aggiungi un mobile" icon="plus" onPress={() => router.push('/furniture/new')} style={{ marginTop: space.l }} />
         </Section>
       ) : null}

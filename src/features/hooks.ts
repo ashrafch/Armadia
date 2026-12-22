@@ -1,24 +1,49 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { AppState } from 'react-native';
 
 import { useStore, type City } from '@/data/store';
-import { forecast, type DayForecast } from '@/data/weather';
+import { latestForecast, type DayForecast } from '@/data/weather';
 import { toDay } from '@/domain/dates';
 import type { Furniture, Garment, Slot } from '@/domain/types';
 
 export const today = (): string => toDay(new Date());
 
-export function useForecast(): { days: DayForecast[]; failed: boolean } {
+function watchDay(changed: () => void) {
+  const timer = setInterval(changed, 60_000);
+  const state = AppState.addEventListener('change', changed);
+  return () => {
+    clearInterval(timer);
+    state.remove();
+  };
+}
+
+/** Today's date, also after midnight or when the app returns from the background. */
+export const useToday = (): string => useSyncExternalStore(watchDay, today, today);
+
+export function greeting(): string {
+  const hour = new Date().getHours();
+  return hour >= 5 && hour < 13 ? 'Buongiorno' : hour >= 13 && hour < 18 ? 'Buon pomeriggio' : 'Buonasera';
+}
+
+interface Weather {
+  days: DayForecast[];
+  /** The service did not answer: these are the last known days. */
+  stale: boolean;
+}
+
+export function useForecast(): Weather {
+  const day = useToday();
   const city = useStore((state) => state.settings.city);
-  const [result, setResult] = useState<{ city: City; days: DayForecast[]; failed: boolean } | null>(null);
+  const [result, setResult] = useState<(Weather & { city: City }) | null>(null);
   useEffect(() => {
     if (!city) return;
     let current = true;
-    forecast(city)
-      .then((days) => { if (current) setResult({ city, days, failed: false }); })
-      .catch(() => { if (current) setResult({ city, days: [], failed: true }); });
+    latestForecast(city)
+      .then(({ days, stale }) => { if (current) setResult({ city, days, stale }); })
+      .catch(() => { if (current) setResult({ city, days: [], stale: false }); });
     return () => { current = false; };
-  }, [city]);
-  return result && result.city === city ? result : { days: [], failed: false };
+  }, [city, day]);
+  return result && result.city === city ? result : { days: [], stale: false };
 }
 
 export interface Location {
