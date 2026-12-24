@@ -100,6 +100,12 @@ interface ScreenProps extends HeaderProps {
   children: ReactNode;
 }
 
+/** Keeps the clock and the phone's icons readable when the page scrolls under them. */
+export function StatusShade() {
+  const { top } = useSafeAreaInsets();
+  return <View pointerEvents="none" style={[styles.statusShade, { height: top }]} />;
+}
+
 export function Screen({ footer, children, ...header }: ScreenProps) {
   const insets = useSafeAreaInsets();
   const bottom = footer ? space.xl : insets.bottom + (header.back ? space.xxl : TAB_BAR + space.l);
@@ -113,6 +119,7 @@ export function Screen({ footer, children, ...header }: ScreenProps) {
         <Header {...header} />
         {children}
       </ScrollView>
+      <StatusShade />
       {footer ? <View style={[styles.footer, { paddingBottom: insets.bottom + space.m }]}><View style={styles.footerInner}>{footer}</View></View> : null}
     </KeyboardAvoidingView>
   );
@@ -346,6 +353,7 @@ export function Empty({ title, text, children }: { title: string; text: string; 
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.cotton },
+  statusShade: { position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: colors.cotton, opacity: 0.94 },
   content: { width: '100%', maxWidth: MAX_WIDTH, alignSelf: 'center', paddingHorizontal: space.l, flexGrow: 1 },
   header: { flexDirection: 'row', alignItems: 'flex-start', gap: space.m, marginBottom: space.xl },
   headerText: { flex: 1, justifyContent: 'center', minHeight: HIT },

@@ -6,7 +6,7 @@ import { AiError, analyzeGarment, detectGarments, studioGarment, useAiReady, typ
 import { newId, useStore } from '@/data/store';
 import { GARMENT_INFO } from '@/domain/catalog';
 import type { Garment } from '@/domain/types';
-import { GarmentForm, suggestedName } from '@/features/garment-form';
+import { GarmentForm, suggestedName, withType } from '@/features/garment-form';
 import { GroupPhoto } from '@/features/group-photo';
 import { photoTips } from '@/features/photo-tips';
 import { deleteImage } from '@/imaging/files';
@@ -50,10 +50,10 @@ export default function NewGarmentScreen() {
     setBusy('Tolgo lo sfondo e raddrizzo il capo');
     try {
       const result = await processGarmentPhoto(uri);
-      const { clean, issues, ...picture } = result;
+      const { clean, issues, guess, ...picture } = result;
       const tips = photoTips(issues);
       let garment: Garment = { ...blankGarment(), ...picture };
-      garment.name = suggestedName(garment.type, garment.color);
+      garment = withType({ ...garment, name: '' }, guess ?? garment.type);
       if (!clean) setNotice({ tone: 'info', text: `Ho lasciato la foto com’è. ${tips || 'Per un ritaglio pulito, rifalla su un piano a tinta unita.'}` });
       else if (tips) setNotice({ tone: 'info', text: `${tips} Se il risultato non ti convince, rifalla.` });
       if (aiReady) {

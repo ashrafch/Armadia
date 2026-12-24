@@ -38,7 +38,7 @@ npm test --prefix server
 
 ## Stato
 
-Prima versione. Logica, dati, immagini e server hanno test automatici e l'interfaccia è stata provata nel browser. **Da verificare prima di pubblicare:** app su telefoni veri, ritaglio nativo, notifiche, risposte reali di Claude e Gemini. L'elenco completo è in [docs/rilascio.md](docs/rilascio.md).
+Prima versione. Logica, dati, immagini e server hanno test automatici e l'interfaccia è stata provata nel browser e su un emulatore Android 15. **Da verificare prima di pubblicare:** app su telefoni veri, ritaglio nativo, notifiche, risposte reali di Claude e Gemini. L'elenco completo è in [docs/rilascio.md](docs/rilascio.md).
 
 ## Documentazione
 

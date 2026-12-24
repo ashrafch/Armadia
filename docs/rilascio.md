@@ -8,9 +8,15 @@ La CI controlla tipi, lint, test e bundle a ogni push. Il workflow **Native** co
 - a mano da *Actions › Native*, dove `ios` aggiunge una build per simulatore;
 - da un branch `ios/…`, che compila anche per iPhone quando cambia uno di quei file.
 
+L'APK contiene solo `arm64-v8a`: su un emulatore x86 si chiude all'avvio (`couldn't find DSO to load: libreactnative.so`), su un telefono no. Per l'emulatore compila anche `x86_64`.
+
+## Già verificato in emulatore
+
+Android 15, il 24 dicembre 2026: avvio, foto da galleria e fotocamera, ritaglio di riserva, outfit, prova sul manichino, mobili, organizzazione, promemoria programmato, copia di sicurezza. Il ritaglio di ML Kit no: l'emulatore non ne scarica il modello.
+
 ## Cosa verificare su un telefono
 
-Finora l'app è stata provata solo nel browser. Prima di pubblicare:
+Sui telefoni veri resta tutto da provare. Prima di pubblicare:
 
 - [ ] Compilazione Android `release` e iOS
 - [ ] Ritaglio nativo su foto vere: capo chiaro su chiaro, fantasia, stanza buia

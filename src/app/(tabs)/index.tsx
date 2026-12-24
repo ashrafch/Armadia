@@ -129,7 +129,7 @@ export default function TodayScreen() {
             </Pair>
           </>
         ) : (
-          <Empty title="Manca qualcosa per un outfit" text="Servono almeno un sopra, un sotto e un paio di scarpe disponibili. Aggiungi altri capi o segna come disponibili quelli puliti.">
+          <Empty title="Manca qualcosa per un outfit" text="Servono almeno un sopra e un sotto, oppure un vestito, disponibili. Aggiungi altri capi o segna come disponibili quelli puliti.">
             <Button label="Aggiungi un capo" icon="plus" onPress={() => router.push('/garment/new')} />
           </Empty>
         )}
