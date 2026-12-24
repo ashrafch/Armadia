@@ -10,7 +10,7 @@ import { SEASONS, type Garment, type Season } from '@/domain/types';
 import { ColorRibbon, colorRank, wardrobeShades } from '@/features/color-ribbon';
 import { GarmentTile } from '@/features/garment-tile';
 import { useLocator } from '@/features/hooks';
-import { Button, Chip, ChipRow, Empty, Header, IconButton, Input, Screen } from '@/ui/kit';
+import { Button, Chip, ChipRow, Empty, Header, IconButton, Input, Screen, StatusShade } from '@/ui/kit';
 import { colors, MAX_WIDTH, space, TAB_BAR } from '@/ui/theme';
 
 const GROUPS: { id: string; label: string; test: (garment: Garment) => boolean }[] = [
@@ -94,25 +94,28 @@ export default function WardrobeScreen() {
   );
 
   return (
-    <FlatList
-      data={shown}
-      keyExtractor={(garment) => garment.id}
-      numColumns={2}
-      style={{ backgroundColor: colors.cotton }}
-      contentContainerStyle={{ width: '100%', maxWidth: MAX_WIDTH, alignSelf: 'center', paddingHorizontal: space.l, paddingTop: insets.top + space.l, paddingBottom: insets.bottom + TAB_BAR + space.l }}
-      columnWrapperStyle={{ marginHorizontal: -6, marginBottom: space.s }}
-      showsVerticalScrollIndicator={false}
-      keyboardShouldPersistTaps="handled"
-      initialNumToRender={8}
-      ListHeaderComponent={filters}
-      ListEmptyComponent={(
-        <Empty title="Nessun capo con questi filtri" text="Prova a toglierne uno.">
-          <Button kind="secondary" label="Mostra tutti" onPress={() => { setGroup('all'); setSeason(null); setShade(null); setQuery(''); }} />
-        </Empty>
-      )}
-      renderItem={({ item }) => (
-        <GarmentTile garment={item} width="50%" caption={locate(item)?.slot.label ?? 'Senza posto'} onPress={() => router.push(`/garment/${item.id}`)} />
-      )}
-    />
+    <View style={{ flex: 1 }}>
+      <FlatList
+        data={shown}
+        keyExtractor={(garment) => garment.id}
+        numColumns={2}
+        style={{ backgroundColor: colors.cotton }}
+        contentContainerStyle={{ width: '100%', maxWidth: MAX_WIDTH, alignSelf: 'center', paddingHorizontal: space.l, paddingTop: insets.top + space.l, paddingBottom: insets.bottom + TAB_BAR + space.l }}
+        columnWrapperStyle={{ marginHorizontal: -6, marginBottom: space.s }}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        initialNumToRender={8}
+        ListHeaderComponent={filters}
+        ListEmptyComponent={(
+          <Empty title="Nessun capo con questi filtri" text="Prova a toglierne uno.">
+            <Button kind="secondary" label="Mostra tutti" onPress={() => { setGroup('all'); setSeason(null); setShade(null); setQuery(''); }} />
+          </Empty>
+        )}
+        renderItem={({ item }) => (
+          <GarmentTile garment={item} width="50%" caption={locate(item)?.slot.label ?? 'Senza posto'} onPress={() => router.push(`/garment/${item.id}`)} />
+        )}
+      />
+      <StatusShade />
+    </View>
   );
 }

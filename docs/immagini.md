@@ -8,6 +8,7 @@ Dalla foto al capo ritagliato, in [`src/imaging/process.ts`](../src/imaging/proc
 4. **Uniforma la luce:** misura l'illuminazione dall'ambiente, non dal capo, così un maglione nero resta nero. Il bilanciamento del bianco non si tocca.
 5. **Raddrizza e inquadra:** trova l'asse di simmetria, ruota e taglia in un solo ricampionamento.
 6. **Legge i colori:** principale, secondario e se c'è una fantasia.
+7. **Legge la sagoma:** `shape.ts` riconosce pantaloni, pantaloncini e un paio di scarpe. Tutto il resto parte da «T-shirt» e lo sceglie l'utente, o l'AI se è attiva.
 
 Per la persona i passaggi sono gli stessi, tranne la luce, che corregge solo l'esposizione. Poi `body.ts` trova collo, spalle, vita, fianchi e caviglie per appoggiarci i vestiti. **Le proporzioni non cambiano mai.**
 

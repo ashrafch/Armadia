@@ -1,6 +1,6 @@
 import { ImageManipulator, SaveFormat, type SaveOptions } from 'expo-image-manipulator';
 
-import type { BodyModel, Pattern } from '@/domain/types';
+import type { BodyModel, GarmentType, Pattern } from '@/domain/types';
 
 import { extractSubject } from '../../modules/cutout';
 import { removePlainBackground } from './background';
@@ -12,6 +12,7 @@ import {
   cropMiddle, extractPalette, frameSubject, hasTransparency, keepMainSubjects, looksPatterned, refineEdges, subjectBounds,
   uprightAngle, type Raster,
 } from './raster';
+import { guessType } from './shape';
 
 const WORK_SIZE = 1280;
 const RESULT_SIZE = 1000;
@@ -94,6 +95,8 @@ export interface ProcessedGarment {
   color: string;
   secondaryColor: string | null;
   pattern: Pattern;
+  /** Read from the outline, or null when it could be anything. */
+  guess: GarmentType | null;
   /** False when the background could not be removed with confidence: `image` is then the photo itself. */
   clean: boolean;
   /** What to tell the user before a new shot; may be filled even when the cutout is usable. */
@@ -111,7 +114,7 @@ export async function processGarmentPhoto(uri: string): Promise<ProcessedGarment
     const palette = extractPalette(cropMiddle(raster, 0.4));
     return {
       originalImage, image: originalImage, imageAspect: photo.width / photo.height, color: palette.primary,
-      secondaryColor: palette.secondary, pattern: 'solid', clean: false, issues,
+      secondaryColor: palette.secondary, pattern: 'solid', guess: null, clean: false, issues,
     };
   }
 
@@ -130,6 +133,7 @@ export async function processGarmentPhoto(uri: string): Promise<ProcessedGarment
     color: palette.primary,
     secondaryColor: palette.secondary,
     pattern: looksPatterned(palette, result) ? 'other' : 'solid',
+    guess: guessType(result),
     clean: true,
     issues,
   };

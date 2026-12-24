@@ -6,7 +6,7 @@ import { extractSubject } from '../../modules/cutout';
 import { DEFAULT_ANCHORS } from './body';
 import { processBodyPhoto, processGarmentPhoto } from './process';
 import { hasTransparency, type Raster } from './raster';
-import { cloth, person, photograph, shirt, wood, type SceneOptions } from './scenes';
+import { cloth, person, photograph, shirt, trousers, wood, type SceneOptions } from './scenes';
 
 /** Decoded images by uri; the native modules are replaced by this table. */
 const images = vi.hoisted(() => new Map<string, unknown>());
@@ -48,10 +48,15 @@ describe('processGarmentPhoto', () => {
   it('returns a cropped cutout without native segmentation', async () => {
     images.set('photo', photograph(scene).photo);
     const garment = await processGarmentPhoto('photo');
-    expect(garment).toMatchObject({ clean: true, issues: [], image: 'result', originalImage: 'original', pattern: 'solid' });
+    expect(garment).toMatchObject({ clean: true, issues: [], image: 'result', originalImage: 'original', pattern: 'solid', guess: null });
     expect(garment.imageAspect).toBeCloseTo(470 / 455, 1);
     expect(hexToLab(garment.color).b).toBeLessThan(-40);
     expect(hasTransparency(result())).toBe(true);
+  });
+
+  it('reads trousers from their outline', async () => {
+    images.set('photo', photograph({ ...scene, shape: trousers }).photo);
+    expect(await processGarmentPhoto('photo')).toMatchObject({ clean: true, guess: 'trousers' });
   });
 
   it('uses the native cutout when there is one', async () => {
