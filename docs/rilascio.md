@@ -5,7 +5,8 @@
 La CI controlla tipi, lint, test e bundle a ogni push. Il workflow **Native** compila l'app vera:
 
 - da solo quando cambiano `modules/`, icone, `app.json` o dipendenze, con un APK installabile tra gli *Artifacts*;
-- a mano da *Actions › Native*, dove `ios` aggiunge una build per simulatore.
+- a mano da *Actions › Native*, dove `ios` aggiunge una build per simulatore;
+- da un branch `ios/…`, che compila anche per iPhone quando cambia uno di quei file.
 
 ## Cosa verificare su un telefono
 
