@@ -16,7 +16,7 @@ Android 15, il 24 dicembre 2026: avvio, foto da galleria e fotocamera, ritaglio 
 
 ## Cosa verificare su un telefono
 
-Finora l'app è stata provata solo nel browser. Prima di pubblicare:
+Sui telefoni veri resta tutto da provare. Prima di pubblicare:
 
 - [ ] Compilazione Android `release` e iOS
 - [ ] Ritaglio nativo su foto vere: capo chiaro su chiaro, fantasia, stanza buia
