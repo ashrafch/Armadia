@@ -75,7 +75,8 @@ jobs:
 
   ios:
     name: iOS simulator
-    if: github.event_name == 'workflow_dispatch' && inputs.ios
+    # macOS runners are slow and scarce, so a push builds iOS only from an ios/ branch.
+    if: inputs.ios || startsWith(github.ref, 'refs/heads/ios/')
     # The same major Xcode version as the EAS image for SDK 58.
     runs-on: xcode-27
     timeout-minutes: 60
